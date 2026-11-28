@@ -1227,6 +1227,67 @@ try {
       verdict177(`N4j ${lang}: the T− countdowns, titles, providers, file names, sizes and household names are kept as written`, bad, "kept");
     });
   }
+
+  /* P (#178): the dial's callout stays inside the window on every built language, at a phone and a desktop width */
+  const calloutBoxes178 = (id) => new Promise((ok) => {
+    const link = document.querySelector(`#dial .body-link[data-id="${id}"]`);
+    link.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: true }));
+    setTimeout(() => {
+      const c = document.querySelector("#body-callout"), W = document.documentElement.clientWidth, r = c.getBoundingClientRect();
+      const out = { id, W, shown: c.classList.contains("show") && r.width > 0, text: c.innerText, box: [r.left, r.right, r.width], lines: [], clipped: [] };
+      const rg = document.createRange();
+      const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        rg.selectNodeContents(n);
+        for (const q of rg.getClientRects()) if (q.width) out.lines.push([n.textContent.trim().slice(0, 40), q.left, q.right]);
+      }
+      for (const e of [c, ...c.querySelectorAll("*")]) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.clipped.push([e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : ""), e.scrollWidth, e.clientWidth]);
+      }
+      link.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: true }));
+      ok(out);
+    }, 600);
+  });
+  const dialIds178 = (page) => page.evaluate(() => [...document.querySelectorAll("#dial .body-link")].map((a) => a.dataset.id));
+  const P_SIZES = [["en", "", 390, 844], ["de", "de/", 390, 844], ["ja", "ja/", 390, 844], ["ar", "ar/", 390, 844], ["en", "", 1280, 800], ["de", "de/", 1280, 800]];
+  const EN178 = {
+    390: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+    1280: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+  };
+  for (const [lang, path, width, height] of P_SIZES) {
+    await run(`P ${lang} ${width}`, { context: { locale: "en-US", viewport: { width, height }, serviceWorkers: "block" }, stored: lang }, async (page) => {
+      await enterHome(page, path);
+      await page.locator("#corridor .item").first().waitFor({ state: "attached", timeout: 15000 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator("#dial").scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const ids = await dialIds178(page);
+      const seen = {}, bad = [];
+      for (const id of ids) {
+        const r = seen[id] = await page.evaluate(calloutBoxes178, id);
+        if (!r.shown) { bad.push(`${id}: callout not shown`); continue; }
+        if (r.box[0] < -1 || r.box[1] > r.W + 1) bad.push(`${id}: the box runs x ${Math.round(r.box[0])} to ${Math.round(r.box[1])} on a ${r.W}-wide window`);
+        for (const [t, l, rt] of r.lines) if (l < -1 || rt > r.W + 1) bad.push(`${id}: line ${JSON.stringify(t)} runs x ${Math.round(l)} to ${Math.round(rt)} on a ${r.W}-wide window`);
+        for (const [t, l, rt] of r.lines) if (l < r.box[0] - 1 || rt > r.box[1] + 1) bad.push(`${id}: line ${JSON.stringify(t)} (x ${Math.round(l)} to ${Math.round(rt)}) leaves its box (${Math.round(r.box[0])} to ${Math.round(r.box[1])})`);
+        for (const [e, sw, cw] of r.clipped) bad.push(`${id}: ${e} is cut off (scrollWidth ${sw} over clientWidth ${cw})`);
+        await page.waitForTimeout(100);
+      }
+      if (!ids.includes("r-insurance")) bad.push("the dial has no r-insurance body (the suggestion)");
+      check(`P1 ${lang} at ${width}: the dial's callout stays inside the window and its own box, for ${ids.length} bodies`, !bad.length, bad.length ? bad.slice(0, 3).join("; ") + (bad.length > 3 ? ` (+${bad.length - 3} more)` : "") : `${ids.length} callouts, widest ${Math.round(Math.max(...Object.values(seen).map((r) => r.box[2])))}px`);
+      if (lang === "en") {
+        const b2 = [];
+        for (const [id, [text, w]] of Object.entries(EN178[width])) {
+          const r = seen[id];
+          if (!r) { b2.push(`${id}: not read`); continue; }
+          if (r.text !== text) b2.push(`${id}: text ${JSON.stringify(r.text)}, want ${JSON.stringify(text)}`);
+          if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+        }
+        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before`, !b2.length, b2.length ? b2.join("; ") : "same text, same width");
+      }
+    });
+  }
 } catch (e) {
   check("harness", false, String(e && e.stack || e));
 } finally {
