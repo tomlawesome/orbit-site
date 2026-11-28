@@ -304,6 +304,8 @@ await attempt("N1 404", async () => {
  *   M7  (#176 remainder) en.json and the generated en.js each hold exactly one value equal to "Inbox — {n} waiting" and to
  *       "Found in 1 forwarded document · renews {date} · {cost}"
  *   M8  (#176 remainder) i18n-check.mjs still exits 0
+ *   M9  (#176, after the translation run) in every built language each of those keys is translated: its words differ from English
+ *       and it is not kept in English (tools/i18n/state)
  *   N1  (#177) home.js, law.js and data.js (string and template literals only, comments out) no longer write the demo's English
  *       page words: the dial's spoken labels and callout, the list's lines, the item drawer's labels, buttons and notes, the
  *       search box's words, law.js's month and weekday tables and repeat phrases, data.js's section names and inbox sentences
@@ -509,6 +511,17 @@ await attempt("M8 i18n-check", async () => {
   const r = spawnSync(process.execPath, [at("tools/ci/i18n-check.mjs")], { cwd: ROOT, encoding: "utf8" });
   check("M8 node tools/ci/i18n-check.mjs still exits 0", r.status === 0, `exit ${r.status} ${(r.stdout || r.stderr || "").trim().slice(0, 160)}`);
 });
+
+/* M9: only after the owner's translation run (tools/ci/translate.mjs) has filled the new keys */
+await attempt("M9 translated", async () => {
+  for (const lang of builtKeys) {
+    const cat = json(`assets/i18n/${lang}.json`), state = json(`tools/i18n/state/${lang}.json`);
+    const keys = [...new Set(CHROME176.flatMap(keysFor176))];
+    const left = keys.filter((k) => !(k in cat) || cat[k] === en[k] || state.kept.includes(k));
+    check(`M9 ${lang}: every inbox and THEME key is translated, none left in English`, keys.length >= CHROME176.length && !left.length, keys.length < CHROME176.length ? `only ${keys.length} of ${CHROME176.length} words have a key in en.json yet` : left.length ? `still English or pending: ${JSON.stringify(left)}` : `${keys.length} keys`);
+  }
+});
+
 
 /* ---- #177: the demo's page words follow the page's language ---- */
 /* the literals of a source file, comments out: { text, raw }, where text is a string's value or a template's fixed parts (an

@@ -24,10 +24,11 @@
  *   J14-J16 (#125 languages live) per built language: the door's notice at its foot, the English link, the hide button
  *   K1-K9 (#173 Arabic, right to left): corners, the docs reader, the drawers, the dial and transport, letter-spacing and
  *       small print, <bdi> around inserted values, the stale line's English link; each against the root as the control
- *   L1-L3 (#175) language pages at 390x844: the info pad's notice inside the screen and unclipped, ar's English-only credit
- *       line reading left to right, the install headline inside the screen
+ *   L1-L4 (#175) language pages at 390x844: the info pad's notice inside the screen and unclipped, ar's English-only credit
+ *       line reading left to right, the install headline inside the screen, ar's docs "Install" chip and label translated
  *   M1-M2 (#176) the inbox drawer and the account drawer's THEME label come from the catalogue: on de/ each shows the words of
  *       the catalogue's key for it (found by its English words), whatever de.json says; the root shows the English
+ *   M9 (#176, after the translation run) on de/, ja/ and ar/ the inbox and account drawers show no English chrome
  *   M3-M7 (#176 remainder) on the home page of en, de and ja: the inbox button's aria-label is the catalogue's "Inbox — {n} waiting" and
  *       follows the number when a receipt is dismissed; the suggestion row's line is the catalogue's "Found in 1 forwarded document
  *       · renews {date} · {cost}" with a date and a cost; the receipt's "renews" and "burns up" values are Intl.RelativeTimeFormat's
@@ -673,6 +674,17 @@ try {
     check("L2a ar/: #installpad p.made has computed direction ltr", m.dir === "ltr", m.dir);
     check("L2b ar/: its full stop is drawn after the last word (right of the first letter), reading as in English", m.stopChar === "." && m.stop > m.first, JSON.stringify(m));
   });
+
+  /* the chip and the label draw their words from the docs section's title (assets/docs-i18n/<lang>/index.json), not the
+     catalogue: ar's section "install" is listed in source.kept, left in English */
+  await run("L4 ar docs install chip", { context: { locale: "en-US", viewport: PHONE }, stored: "ar" }, async (page) => {
+    await page.goto(`${SITE}ar/?preview#docs`, { waitUntil: "load" });
+    await docsOpen(page);
+    const m = await page.evaluate(() => ({ chip: document.querySelector('#docspad .keys a.key[href="#docs/installing/install"]')?.textContent.trim(), label: document.querySelector('#docspad .entry[data-href="#docs/installing/install"] b')?.textContent.trim() }));
+    const enTitle = JSON.parse(readFileSync(join(ROOT, "assets/docs/index.json"), "utf8")).sources.find((s) => s.slug === "installing").sections.find((x) => x.id === "install").title;
+    check("L4a ar/ docs chip for installing/install is not the English title", !!m.chip && m.chip !== enTitle, JSON.stringify({ chip: m.chip, enTitle }));
+    check("L4b ar/ docs result label for installing/install is not the English title", !!m.label && m.label !== enTitle, JSON.stringify({ label: m.label, enTitle }));
+  });
   /* ---- #176: the inbox drawer's and the account drawer's words are the catalogue's ---- */
   const EN176 = JSON.parse(readFileSync(join(ROOT, "assets/i18n/en.json"), "utf8"));
   const cat176 = (lang) => { try { return JSON.parse(readFileSync(join(ROOT, `assets/i18n/${lang}.json`), "utf8")); } catch { return {}; } };
@@ -785,6 +797,16 @@ try {
       check("M7a de: the \"renews\" value reads differently from the English one", !!b.vals[0] && b.vals[0] !== a.vals[0], `de ${JSON.stringify(b.vals[0])}, en ${JSON.stringify(a.vals[0])}`);
       check("M7b the cost and provider readings and the receipt's title are the same on en and de", !!a.vals[1] && !!a.vals[2] && !!a.title && a.vals[1] === b.vals[1] && a.vals[2] === b.vals[2] && a.title === b.title, JSON.stringify({ en: [a.vals[1], a.vals[2], a.title], de: [b.vals[1], b.vals[2], b.title] }));
     }
+  }
+  /* M9: only after the owner's translation run (tools/ci/translate.mjs) has filled the new keys */
+  for (const path of ["de/", "ja/", "ar/"]) {
+    await run(`M9 ${path} drawers`, { context: { locale: "en-US", viewport: { width: 1280, height: 800 } }, stored: path.slice(0, -1) }, async (page) => {
+      const { theme, inbox } = await drawers176(page, path);
+      const english = ["Filed", "For your review", "Still reading", "Failed to process", "renews", "cost", "provider", "burns up", "sure", "unsure", "Add to orbit", "Dismiss", "Theme"].map((w) => w.toLowerCase());
+      const shown = [["THEME", theme], ...Object.entries(inbox.lanes), ...inbox.labels.map((x) => ["label", x]), ...inbox.sure.map((x) => ["sure", x]), ["yes", inbox.yes], ["no", inbox.no]];
+      const still = shown.filter(([, t]) => t === null || english.includes(String(t).toLowerCase())).map(([n, t]) => `${n}: ${JSON.stringify(t)}`);
+      check(`M9 ${path}: the inbox and account drawers show no English chrome`, !still.length && inbox.labels.length === 4 && inbox.sure.length === 3, still.join("; ") || JSON.stringify(shown));
+    });
   }
   /* ---- N (#177): the demo's page words follow the page's language ----
      The home page's demo (dial, list, item drawer, search box, inbox) is read from the DOM after the page has drawn it, with
