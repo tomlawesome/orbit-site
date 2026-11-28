@@ -129,6 +129,7 @@ function showBodyCallout(link, it, suggestion, tapped = false) {
   c.querySelector("small").textContent = suggestion
     ? tr("callout-suggestion", { when: inDays(it.days, "narrow"), cost: law.money(it.costMinor, true) })
     : dotted([law.tminus(it.days), law.money(it.costMinor, it.costIsEstimate), ...(docs ? [tr(docs === 1 ? "callout-document" : "callout-documents", { n: docs })] : [])]);
+  c.style.left = "0px"; /* measure unconstrained by the last position */
   c.classList.add("show");
   const w = c.offsetWidth, h = c.offsetHeight;
   const right = box.left + box.width / 2 < innerWidth / 2;
