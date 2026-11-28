@@ -913,7 +913,7 @@ try {
     { id: "i-smoke", title: "Smoke alarm batteries", section: "Devices", days: 122, cost: 12, rec: 6, kind: "service", prov: null, rem: [7], docs: [] },
     { id: "i-svc", title: "Car full service", section: "Vehicles", days: 161, cost: 300, rec: 12, kind: "service", prov: null, rem: [21], docs: [["service-invoice-2026.pdf", "added 12 Jun · 240 KB"], ["service-checklist.pdf", "added 12 Jun · 88 KB"]] },
   ];
-  const KEPT177 = ["Warm & Co.", "Harbour Mutual", "KB", "free mot-reminder.pdf", "policy-schedule.pdf", "MOT certificate 2025", "Service history", "service-invoice-2026.pdf", "service-checklist.pdf", "Car MOT — Volvo V60",
+  const KEPT177 = ["PDF", "Documents", "Warm & Co.", "Harbour Mutual", "KB", "free mot-reminder.pdf", "policy-schedule.pdf", "MOT certificate 2025", "Service history", "service-invoice-2026.pdf", "service-checklist.pdf", "Car MOT — Volvo V60",
     "Home insurance renewal", "Gutter clearing", "Boiler service", "Chimney sweep", "Smoke alarm batteries", "Car full service", "Willow House", "Seaside cottage", "The narrowboat", "Gran's flat", "Mum & Dad's", "Probe ", "Orbit"];
   /* explicit English tables: what the page wrote before #177 (the browser's en-GB says "Sept" for September; the page says "Sep") */
   const MON177 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1229,10 +1229,12 @@ try {
   }
 
   /* P (#178): the dial's callout stays inside the window on every built language, at a phone and a desktop width */
+  /* measured once the callout's own animations have finished (no fixed wait: CI's runners vary in speed) */
   const calloutBoxes178 = (id) => new Promise((ok) => {
     const link = document.querySelector(`#dial .body-link[data-id="${id}"]`);
     link.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: true }));
-    setTimeout(() => {
+    const settled = (f) => requestAnimationFrame(() => Promise.all(document.querySelector("#body-callout").getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then(() => requestAnimationFrame(f)));
+    settled(() => {
       const c = document.querySelector("#body-callout"), W = document.documentElement.clientWidth, r = c.getBoundingClientRect();
       const out = { id, W, shown: c.classList.contains("show") && r.width > 0, text: c.innerText, box: [r.left, r.right, r.width], lines: [], clipped: [] };
       const rg = document.createRange();
@@ -1248,7 +1250,7 @@ try {
       }
       link.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: true }));
       ok(out);
-    }, 600);
+    });
   });
   const dialIds178 = (page) => page.evaluate(() => [...document.querySelectorAll("#dial .body-link")].map((a) => a.dataset.id));
   const P_SIZES = [["en", "", 390, 844], ["de", "de/", 390, 844], ["ja", "ja/", 390, 844], ["ar", "ar/", 390, 844], ["en", "", 1280, 800], ["de", "de/", 1280, 800]];
