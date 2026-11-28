@@ -42,10 +42,23 @@ export function catalogueProblems(en, cat, file, state) {
   return out;
 }
 
+/* the retry budget (#180): an item kept for its answer is sent again on this many runs in a row */
+export const MAX_ATTEMPTS = 3;
+/* an attempts map (item -> count) against the ids kept: each key a kept id, each count a whole number 0..MAX_ATTEMPTS */
+export function attemptProblems(attempts, kept, where, what) {
+  if (!isObj(attempts)) return [`${where}: attempts is not an object of item to count`];
+  const out = [];
+  for (const [k, n] of Object.entries(attempts)) {
+    if (!Array.isArray(kept) || !kept.includes(k)) out.push(`${where}: attempts names ${JSON.stringify(k).slice(0, 60)}, which is not a ${what}`);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_ATTEMPTS) out.push(`${where}: the attempts of ${JSON.stringify(k).slice(0, 60)} are not a whole number from 0 to ${MAX_ATTEMPTS}`);
+  }
+  return out;
+}
+
 /* a state file against its catalogue and en.json */
 export function stateProblems(en, cat, state, file, catFile) {
-  if (!isObj(state) || Object.keys(state).sort().join(",") !== "catalogue,kept" || !isObj(state.catalogue) || !Array.isArray(state.kept)) {
-    return [`${file}: not {"catalogue": {key: hash}, "kept": [key, ...]}`];
+  if (!isObj(state) || !["catalogue,kept", "attempts,catalogue,kept"].includes(Object.keys(state).sort().join(",")) || !isObj(state.catalogue) || !Array.isArray(state.kept)) {
+    return [`${file}: not {"catalogue": {key: hash}, "kept": [key, ...]} with an optional "attempts": {key: 0 to ${MAX_ATTEMPTS}}`];
   }
   const out = [], keys = isObj(cat) ? Object.keys(cat) : [];
   for (const k of keys) if (!Object.hasOwn(state.catalogue, k)) out.push(`${file}: no hash for "${k}" (${catFile} has it)`);
@@ -53,6 +66,7 @@ export function stateProblems(en, cat, state, file, catFile) {
     if (!keys.includes(k)) out.push(`${file}: "${k}" is not a key of ${catFile}`);
     else if (typeof h !== "string" || !HASH.test(h)) out.push(`${file}: the hash of "${k}" is not 16 lower-case hex`);
   }
+  if (Object.hasOwn(state, "attempts")) out.push(...attemptProblems(state.attempts, state.kept, file, "kept key"));
   const seen = new Set();
   for (const k of state.kept) {
     if (typeof k !== "string" || !keys.includes(k)) { out.push(`${file}: kept ${JSON.stringify(k)} is not a key of ${catFile}`); continue; }
