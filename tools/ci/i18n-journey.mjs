@@ -230,7 +230,7 @@ try {
      page "readme" is translated (its second section kept in English, its hash not the English's: the stale banner says
      so, J9); every other page has no German file (404: the whole English page is read, and the untranslated line shown). With fresh, every
      section's hash matches the English and none is kept: spec 3 shows the stale banner when "any [hash] differs from
-     source.sections, or source.kept is non-empty", so only such a page can show none (J9b). Since #145 the hash is each section's own first field, en (source is {generated, kept}). The German page is known
+     source.sections, or source.kept is non-empty", so only such a page can show none (J9b). Since #145 the hash is each section's own first field, en (source is {generated, kept}, and attempts while a kept section is retried, #180). The German page is known
      to be shown by its title in the reader's heading: the reader sets a page's title and its sections' html, never the
      first ("top") section's title, so the fake's "Orbit auf Deutsch" is in no element. */
   const h16 = (x) => createHash("sha256").update(x, "utf8").digest("hex").slice(0, 16);

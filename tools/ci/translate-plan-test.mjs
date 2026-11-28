@@ -13,6 +13,7 @@
  *       before #145 (source.sections, no en) is not trusted for any section, as if there were no previous file
  *   T23 (#144, #159) the output estimate over the English alone, over docs grown by 30% and over a ninth language is
  *       within 15% of a figure worked out from the docs and languages.json the test reads
+ *   R180h (#180) the dry run's plan and estimate include a section and a key kept by an earlier run (they are sent again)
  *
  *   node tools/ci/translate-plan-test.mjs
  */
@@ -209,5 +210,33 @@ await T.attempt("T23g", async () => {
   T.check("T23g the dry run with a ninth language exits 0", r.code === 0, `exit ${r.code}`);
   T.check("T23h the language count follows languages.json: nine, with it in the plan", r.count === 9 && r.langs.size === 9 && r.langs.has("it"), `${[...r.langs].join(",")}`);
   sensible("T23i", r);
+});
+/* #180: the estimate before a run (dry run) includes the items an earlier run kept for their answer, since the run will send
+   them again. An already-kept section and key (a real hash, no count: the layout before #180) are due; the estimate is
+   that of the same items due by a changed hash, which is what the plan counts today for those */
+await T.attempt("R180h", async () => {
+  const dry = async (mutate) => {
+    const fx = mkFixture({ keys: 20 }), fake = await startFake();
+    try {
+      mutate(fx);
+      const r = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--dry-run"));
+      const ids = [...r.out.matchAll(/^\s+((?:docs|site)\/\S+@de)\s/gm)].map((m) => m[1]);
+      return { r, ids, plan: /^plan: (\d+) item/m.exec(r.out), est: /^estimate: .*$/m.exec(r.out), posts: fake.posts };
+    } finally { await fake.close(); fx.cleanup(); }
+  };
+  const editDe = (fx, file, fn) => { const f = fx.at(file), j = JSON.parse(readFileSync(f, "utf8")); fn(j); writeFileSync(f, JSON.stringify(j)); };
+  const stale = (fx) => { /* the same two items due by a changed hash */
+    editDe(fx, "assets/docs-i18n/de/readme.json", (j) => { j.sections.find((x) => x.id === "top").en = "0123456789abcdef"; });
+    editDe(fx, "tools/i18n/state/de.json", (j) => { j.catalogue.k003 = "0123456789abcdef"; j.kept = []; });
+  };
+  const nothing = await dry((fx) => fx.translated("de"));
+  const kept = await dry((fx) => fx.translated("de", { kept: ["readme/top", "k003"] }));
+  const due = await dry((fx) => { fx.translated("de"); stale(fx); });
+  T.exit("R180h the dry run over a fully translated checkout exits 0, nothing due", nothing.r, 0);
+  T.check("R180h control: a checkout with no kept item plans no item", !!nothing.plan && nothing.plan[1] === "0" && nothing.posts === 0, nothing.plan ? `${nothing.plan[1]} items` : "no plan line");
+  T.exit("R180h the dry run over an already-kept section and key exits 0, sending nothing", kept.r, 0);
+  T.check("R180h the plan lists the kept section and the kept key's chunk: they will be sent again", kept.ids.includes("docs/readme/top@de") && kept.ids.some((i) => i.startsWith("site/de/")) && !!kept.plan && kept.plan[1] === "2", `${kept.ids.join(",")}; plan ${kept.plan && kept.plan[0]}`);
+  T.check("R180h the estimate counts them: the same as for the same two items due by a changed hash, and above that of nothing due", !!kept.est && !!due.est && kept.est[0] === due.est[0] && !!nothing.est && kept.est[0] !== nothing.est[0], `kept ${kept.est && kept.est[0]} | due ${due.est && due.est[0]} | nothing ${nothing.est && nothing.est[0]}`);
+  T.check("R180h and the dry run sent nothing", kept.posts === 0 && due.posts === 0, `${kept.posts} posts`);
 });
 T.done();

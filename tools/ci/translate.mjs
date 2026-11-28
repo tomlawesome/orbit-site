@@ -28,7 +28,7 @@
  * poll with a resumable job id (spec amendment 1): a batch not ended within --timeout-minutes is left running, a
  * resume token printed, exit 5. The token is <batch>.<digest> (round 1) or <round-1 batch>.<round-2 batch>.<digest>
  * (the retry round), the digest being hash16 of the round-1 request list with bare ids (r0000, ...; the params: the
- * English, the prompt, the model). A later run with --resume <token> or TRANSLATE_BATCH_ID=<token> submits nothing for those
+ * English, the prompt, the model; on a run that retries kept items, also their attempt counts, #180). A later run with --resume <token> or TRANSLATE_BATCH_ID=<token> submits nothing for those
  * batches, rebuilds the request list, refuses it unless its digest is the token's (so a translation of other English
  * is never stamped with this English's hash), checks the batch holds its ids and finishes from the results, round
  * 1's included. A bare batch id is taken only when this machine's record (~/.cache/orbit-translate/batches.json,
@@ -44,7 +44,10 @@
  *
  * An item that failed for the API's reasons (errored, expired, canceled) is kept in English with RETRY_HASH, a hash
  * no English has, so the next run sends it again; an item whose answer broke the rules twice, or was refused, is kept
- * with its English's hash until that English changes.
+ * with its English's hash and an attempt count (the state file's attempts, a docs page's source.attempts: item to
+ * 1, 2, 3), and is sent again on each later run until the count reaches MAX_ATTEMPTS (#180); then it is skipped until
+ * its English changes, which resets the count. An item kept before the count existed counts as 0. A translated item
+ * and an item the API failed carry no count.
  *
  * Exit codes: 0 done (items kept in English are in the report); 1 usage or configuration; 2 the English is off its
  * shape; 3 an estimate is above the cap, nothing sent (or the retry round not sent and nothing written); 4 the API (no
@@ -62,7 +65,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { htmlTokens } from "../sanitise-html.mjs";
 import { checkDocs } from "./docs-shape.mjs";
 import { offMarkup, markupProblems } from "./docs-markup.mjs";
-import { hash16, sectionText, catalogueProblems, valueProblem, textOf, summaryOf, decode, HASH } from "../i18n/lib.mjs";
+import { hash16, sectionText, catalogueProblems, valueProblem, textOf, summaryOf, decode, HASH, MAX_ATTEMPTS } from "../i18n/lib.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MODEL = "claude-opus-5-5";
@@ -72,6 +75,10 @@ export const DEFAULT_CAP = 3_000_000;
 const CHUNK = 60, MAX_HTML = 100_000, MAX_OUT = 16_000;
 /* the source hash of an item kept in English for the API's reasons: no English hashes to it, so the next run sends it */
 export const RETRY_HASH = "0000000000000000";
+/* MAX_ATTEMPTS (tools/i18n/lib.mjs): how many runs in a row send an item again after its answer broke the rules or was refused (#180) */
+export { MAX_ATTEMPTS };
+/* the stored count of an item in a map of counts: a whole number 0..MAX_ATTEMPTS, else 0 */
+const countOf = (map, k) => (isObj(map) && Number.isInteger(map[k]) && map[k] >= 0 && map[k] <= MAX_ATTEMPTS ? map[k] : 0);
 /* the size of an answer read from the API (a status, a list, a create) and of a batch's results file; past it the
    connection is dropped and the run is exit 4. A request answers at most MAX_OUT tokens (about 64 KB of text), so
    even a full run of every language (some 800 requests) stays under half the results limit. */
@@ -257,16 +264,20 @@ async function planLanguage(root, lang, L, eng, only) {
     const cat = tryJson(join(root, `assets/i18n/${lang}.json`)), st = tryJson(join(root, `tools/i18n/state/${lang}.json`));
     plan.cat = isObj(cat) ? cat : {};
     plan.state = isObj(st) && isObj(st.catalogue) && Array.isArray(st.kept) ? st : { catalogue: {}, kept: [] };
+    const keptNow = new Set(plan.state.kept);
     plan.hashes = {};
     const due = [];
     for (const [k, v] of Object.entries(eng.en)) {
       plan.hashes[k] = await hash16(v);
-      if (plan.state.catalogue[k] !== plan.hashes[k] || typeof plan.cat[k] !== "string") due.push(k); else plan.unchanged++;
+      const changed = plan.state.catalogue[k] !== plan.hashes[k] || typeof plan.cat[k] !== "string";
+      if (changed || (keptNow.has(k) && countOf(plan.state.attempts, k) < MAX_ATTEMPTS)) due.push(k); else plan.unchanged++;
     }
     for (let i = 0; i < due.length; i += CHUNK) {
       const keys = due.slice(i, i + CHUNK), id = `site/${lang}/${i / CHUNK + 1}`;
+      /* an item sent again for its kept answer (#180) carries the attempts it had, which the run's digest takes in */
+      const tries = Object.fromEntries(keys.filter((k) => keptNow.has(k) && plan.state.catalogue[k] === plan.hashes[k]).map((k) => [k, countOf(plan.state.attempts, k)]));
       const payload = { items: keys.map((k) => ({ id: k, text: eng.en[k] })) };
-      plan.items.push({ kind: "chunk", id, lang, L, customId: `${id}@${lang}`, keys, payload, chars: JSON.stringify(payload).length });
+      plan.items.push({ kind: "chunk", id, lang, L, customId: `${id}@${lang}`, keys, payload, tries: Object.keys(tries).length ? tries : null, chars: JSON.stringify(payload).length });
     }
   }
   if (only !== "site") {
@@ -280,10 +291,11 @@ async function planLanguage(root, lang, L, eng, only) {
       for (const s of eng.pages[src.slug].sections) {
         const h = page.hashes[s.id] = await hash16(sectionText(s));
         const had = prev && prev.sections.find((x) => isObj(x) && x.id === s.id);
-        if (had && had.en === h) { plan.unchanged++; continue; }
+        if (had && had.en === h && !(prev.source.kept.includes(s.id) && countOf(prev.source.attempts, s.id) < MAX_ATTEMPTS)) { plan.unchanged++; continue; }
         const id = `docs/${src.slug}/${s.id}`;
         const payload = { slug: src.slug, id: s.id, title: s.title, html: s.html, subs: s.subs };
-        plan.items.push({ kind: "section", id, lang, L, customId: `${id}@${lang}`, slug: src.slug, eng: s, payload, chars: JSON.stringify(payload).length });
+        const tries = had && had.en === h ? countOf(prev.source.attempts, s.id) : null;
+        plan.items.push({ kind: "section", id, lang, L, customId: `${id}@${lang}`, slug: src.slug, eng: s, payload, tries, chars: JSON.stringify(payload).length });
       }
     }
   }
@@ -663,7 +675,10 @@ export async function run(opts) {
       const bareFor = (round, todo) => todo.map((t, n) => request(itemFor(round, t), system, t.broke, wireId(n, todo.length)));
       let todo = items.map((it) => ({ it, broke: null }));
       /* the idempotency key: the digest of round 1's requests with bare ids rides in every custom_id of the run */
-      const bare = bareFor(1, todo), digest = digestOf(bare), key = digest.slice(0, 12);
+      const bare = bareFor(1, todo);
+      /* the same English sent again for a kept answer is another request than the last run's: the attempts are in the digest, so an ended batch of that run is never taken up for it (#180) */
+      const tried = items.filter((it) => it.tries !== null && it.tries !== undefined).map((it) => [it.customId, it.tries]);
+      const digest = digestOf(tried.length ? [...bare, { attempts: tried }] : bare), key = digest.slice(0, 12);
       const requestsFor = (round, todo) => bareFor(round, todo).map((q) => ({ ...q, custom_id: `${q.custom_id}-${key}` }));
       const first = requestsFor(1, todo);
       /* the batches to take up instead of submitting: [round 1's, round 2's] */
@@ -785,21 +800,30 @@ export async function run(opts) {
     const files = new Map(), summary = [], reportLangs = {}, keptAll = [];
     for (const p of plans) {
       const R = reportLangs[p.lang] = { translated: 0, unchanged: p.unchanged, kept: 0, keptItems: [] };
-      const keep = (id, rules, extra = {}) => { R.kept++; const e = { lang: p.lang, id, ...extra, rules }; R.keptItems.push(e); keptAll.push(e); };
+      /* attempts: the count stored for the item (null for one the API failed, which has none and is always sent again) */
+      const keep = (id, rules, attempts, extra = {}) => {
+        R.kept++;
+        const e = { lang: p.lang, id, ...extra, rules, attempts, sentAgain: attempts === null || attempts < MAX_ATTEMPTS };
+        R.keptItems.push(e); keptAll.push(e);
+      };
       if (p.cat) {
-        const cat = {}, kept = new Set(p.state.kept.filter((k) => typeof k === "string")), hashes = { ...p.hashes };
+        const cat = {}, kept = new Set(p.state.kept.filter((k) => typeof k === "string")), hashes = { ...p.hashes }, attempts = {};
         const chunkOf = new Map(p.items.filter((it) => it.kind === "chunk").flatMap((it) => it.keys.map((k) => [k, it])));
         for (const k of Object.keys(eng.en)) {
           const it = chunkOf.get(k);
-          if (!it) { cat[k] = p.cat[k]; continue; }
+          if (!it) { cat[k] = p.cat[k]; if (kept.has(k) && countOf(p.state.attempts, k)) attempts[k] = countOf(p.state.attempts, k); continue; }
           const res = outcome.get(it.customId) || { good: {}, bad: { [k]: ["errored: no result"] }, retry: [k] };
           if (Object.hasOwn(res.good, k) && !res.bad[k]) { cat[k] = res.good[k]; kept.delete(k); R.translated++; }
           else {
-            cat[k] = eng.en[k]; kept.add(k); keep(it.id, res.bad[k] || ["errored: no result"], { key: k });
+            cat[k] = eng.en[k]; kept.add(k);
+            let n = null;
             if (!res.bad[k] || (res.retry || []).includes(k)) hashes[k] = RETRY_HASH; /* the API failed it: sent again next run */
+            else n = attempts[k] = (p.state.catalogue[k] === p.hashes[k] ? countOf(p.state.attempts, k) : 0) + 1;
+            keep(it.id, res.bad[k] || ["errored: no result"], n, { key: k });
           }
         }
         const state = { catalogue: hashes, kept: Object.keys(eng.en).filter((k) => kept.has(k)) };
+        if (Object.keys(attempts).length) state.attempts = Object.fromEntries(Object.keys(eng.en).filter((k) => attempts[k]).map((k) => [k, attempts[k]]));
         files.set(join(out, `assets/i18n/${p.lang}.json`), `${JSON.stringify(cat, null, 2)}\n`);
         files.set(join(out, `tools/i18n/state/${p.lang}.json`), `${JSON.stringify(state, null, 2)}\n`);
       }
@@ -807,7 +831,7 @@ export async function run(opts) {
         const entries = [];
         for (const src of eng.sources) {
           const engPage = eng.pages[src.slug], pg = p.pages[src.slug], prev = pg.prev;
-          const sections = [], keptIds = [], hashes = { ...pg.hashes };
+          const sections = [], keptIds = [], hashes = { ...pg.hashes }, attempts = {};
           for (const s of engPage.sections) {
             const res = outcome.get(`docs/${src.slug}/${s.id}@${p.lang}`);
             const due = p.items.some((it) => it.kind === "section" && it.slug === src.slug && it.eng.id === s.id);
@@ -816,22 +840,29 @@ export async function run(opts) {
             const put = (x) => { const { en: _en, ...rest } = x; sections.push({ en: hashes[s.id], ...rest }); };
             if (!due) {
               put(prev.sections.find((x) => isObj(x) && x.id === s.id));
-              if (prev.source.kept.includes(s.id)) keptIds.push(s.id);
+              if (prev.source.kept.includes(s.id)) { keptIds.push(s.id); if (countOf(prev.source.attempts, s.id)) attempts[s.id] = countOf(prev.source.attempts, s.id); }
             } else if (res && res.section) { put(res.section); R.translated++; }
             else {
+              const had = prev && prev.sections.find((x) => isObj(x) && x.id === s.id);
+              let n = null;
               if (!res || res.retry) hashes[s.id] = RETRY_HASH; /* the API failed it: sent again next run */
-              put(structuredClone(s)); keptIds.push(s.id); keep(`docs/${src.slug}/${s.id}`, res ? res.kept : ["errored: no result"]);
+              else n = attempts[s.id] = (had && had.en === pg.hashes[s.id] && prev.source.kept.includes(s.id) ? countOf(prev.source.attempts, s.id) : 0) + 1;
+              put(structuredClone(s)); keptIds.push(s.id); keep(`docs/${src.slug}/${s.id}`, res ? res.kept : ["errored: no result"], n);
             }
           }
           const { sections: _drop, ...head } = engPage;
-          const page = { ...head, sections, source: { generated: eng.generated, kept: keptIds } };
+          const page = { ...head, sections, source: { generated: eng.generated, kept: keptIds, ...(Object.keys(attempts).length ? { attempts } : {}) } };
           files.set(join(out, `assets/docs-i18n/${p.lang}/${src.slug}.json`), JSON.stringify(page));
           entries.push({ ...head, sections: sections.map(({ html, ...rest }) => rest), source: page.source });
         }
         files.set(join(out, `assets/docs-i18n/${p.lang}/index.json`), JSON.stringify({ generated: eng.generated, sources: entries }));
       }
       summary.push(`${p.lang}: ${R.translated} translated, ${R.unchanged} unchanged, ${R.kept} kept in English`);
-      for (const e of R.keptItems) summary.push(`   kept ${e.id}${e.key ? ` key ${e.key}` : ""}: ${e.rules.join("; ")}`);
+      for (const e of R.keptItems) {
+        const next = e.attempts === null ? "the API failed it, so the next run sends it again"
+          : `attempt ${e.attempts} of ${MAX_ATTEMPTS}, ${e.sentAgain ? "the next run will send it again" : "not sent again until its English changes"}`;
+        summary.push(`   kept ${e.id}${e.key ? ` key ${e.key}` : ""}: ${e.rules.join("; ")} (${next})`);
+      }
     }
     const dollars = (usage.input_tokens * PRICES.input + usage.cache_creation_input_tokens * PRICES.input * 1.25 + usage.cache_read_input_tokens * PRICES.cacheRead + usage.output_tokens * PRICES.output) / 1e6;
     summary.push(`tokens: ${fmt(usage.input_tokens)} input, ${fmt(usage.cache_read_input_tokens)} cache read, ${fmt(usage.cache_creation_input_tokens)} cache write, ${fmt(usage.output_tokens)} output in ${batches} batch(es): about $${dollars.toFixed(2)}`);
