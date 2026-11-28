@@ -50,12 +50,19 @@
  *   T49 (#159 D-S1) round 1 ends after the deadline with a retryable failure: the retry batch is not created, the Exit
  *       says it was not sent and nothing was spent
  *
+ *   R180 (#180) an item kept for its answer (rules broken after the retry, or refused) is sent again on the next run, three
+ *       keeps in a row at most, the count stored beside it (the field's name is not fixed: tests go by behaviour and find
+ *       the number the tool writes): a bounded retry (R180a), a success clears the count (R180c), an English change resets
+ *       it (R180d), an item kept before the count existed is sent (R180e), an API failure keeps RETRY_HASH and no count
+ *       (R180f), the report says attempts and whether it is sent again (R180g), the readers accept 0 to 3 and refuse
+ *       the rest (R180i); the dry-run estimate is in translate-plan-test.mjs (R180h)
+ *
  * Assumption (the spec leaves it open): --poll-seconds and --timeout-minutes take fractions (0.05, 0.02).
  *
  *   node tools/ci/translate-flow-test.mjs
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -622,5 +629,174 @@ await T.attempt("T49", async () => {
     const out = `${r.out || ""}${r.err || ""}`;
     T.check("T49c the message says the retry batch was not sent and nothing was spent", /retry batch (was )?not sent/i.test(out) && /nothing (was )?spent/i.test(out), out.slice(-300));
   } finally { await fake.close(); fx.cleanup(); }
+});
+
+/* ---- #180: an item kept for its answer (rules broken after the retry, or refused) is sent again on the next run, 3 runs
+   in a row at most; the count is stored beside the item. The field's name is the spec's to leave open, so these cases go by
+   behaviour (what the next run sends, what the report says) and, for the readers, find the stored count in the files the
+   tool writes (the number that appears there once an item is kept) instead of naming it ---- */
+const KEYS180 = (q) => (q.item && q.item.items || []).map((x) => x.id);
+const leaves180 = (j, p = []) => (j && typeof j === "object" ? Object.entries(j).flatMap(([k, v]) => leaves180(v, [...p, k])) : [{ path: p, v: j }]);
+const nums180 = (j) => leaves180(j).filter((x) => typeof x.v === "number");
+const FILES180 = { state: "tools/i18n/state/de.json", page: "assets/docs-i18n/de/readme.json", index: "assets/docs-i18n/de/index.json" };
+/* a checkout and a fake whose answers for the readme top section and the first catalogue chunk (holding k003) follow ctx.how */
+async function ctx180(how = "rules") {
+  const ctx = { how, fx: mkFixture({ keys: 20 }) };
+  ctx.fake = await startFake({ script: (cid, n, q, ans) => {
+    if (ctx.how === "ok" || (cid !== `${TOP}@de` && cid !== "site/de/1@de")) return undefined;
+    if (ctx.how === "refusal") return { refusal: true };
+    if (ctx.how === "errored") return { errored: true };
+    return { answer: cid === `${TOP}@de` ? dropStrong(ans) : noPlaceholder(ans) };
+  } });
+  ctx.close = async () => { await ctx.fake.close(); ctx.fx.cleanup(); };
+  /* one run for de; what it sent of the top section and of k003 */
+  ctx.go = async () => {
+    const from = ctx.fake.sent.length, r = await runTool(ctx.fx, argsFor(ctx.fx, ctx.fake, "--langs", "de")), qs = ctx.fake.sent.slice(from);
+    return { r, qs, top: qs.some((q) => q.customId === `${TOP}@de`), key: qs.some((q) => q.customId.startsWith("site/") && KEYS180(q).includes("k003")) };
+  };
+  ctx.nums = () => Object.fromEntries(Object.entries(FILES180).map(([n, f]) => [n, ctx.fx.exists(f) ? nums180(ctx.fx.read(f)) : []]));
+  return ctx;
+}
+const only180 = (ns, want) => ["state", "page"].every((f) => ns[f].length >= 1 && ns[f].every((x) => x.v === want));
+const same180 = (got, want) => JSON.stringify(got) === JSON.stringify(want);
+
+/* points 1, 2: broken rules and a refusal count the same: sent on runs 1 to 3, not on run 4 or after */
+for (const how of ["rules", "refusal"]) await T.attempt(`R180a ${how}`, async () => {
+  const c = await ctx180(how);
+  try {
+    const sends = [], counts = [];
+    for (let i = 1; i <= 5; i++) { const g = await c.go(); T.exit(`R180a (${how}) run ${i} exits 0`, g.r, 0); sends.push(g); counts.push(c.nums()); }
+    T.check(`R180a (${how}) the section is sent on runs 1, 2 and 3 and on neither run 4 nor run 5 (kept three times in a row)`, same180(sends.map((s) => s.top), [true, true, true, false, false]), JSON.stringify(sends.map((s) => s.top)));
+    T.check(`R180a (${how}) the key k003 is sent on runs 1, 2 and 3 and on neither run 4 nor run 5`, same180(sends.map((s) => s.key), [true, true, true, false, false]), JSON.stringify(sends.map((s) => s.key)));
+    T.check(`R180a (${how}) a count of 1 is stored after the first keep, in the state and in the page, 2 after the second, 3 after the third, and it stays 3 while the item is skipped`, [1, 2, 3, 3, 3].every((n, i) => only180(counts[i], n)), JSON.stringify(counts.map((x) => [x.state.length, x.page.length, ...new Set([...x.state, ...x.page].map((y) => y.v))])));
+    const p = c.fx.exists(FILES180.page) ? c.fx.read(FILES180.page) : null, st = c.fx.exists(FILES180.state) ? c.fx.read(FILES180.state) : null;
+    T.check(`R180a (${how}) the skipped item stays English and kept, as today`, !!p && !!st && p.source.kept.includes("top") && st.kept.includes("k003") && st.catalogue.k003 === hash16(c.fx.en.k003), p ? `kept ${JSON.stringify(p.source.kept)}` : "no page");
+  } finally { await c.close(); }
+});
+
+/* point 2: a later success clears the count */
+await T.attempt("R180c", async () => {
+  const c = await ctx180("rules");
+  try {
+    await c.go(); await c.go();
+    c.how = "ok";
+    const g = await c.go(), g2 = await c.go();
+    T.exit("R180c the run after two keeps, answered well this time, exits 0", g.r, 0);
+    T.check("R180c the kept items are sent on that run", g.top && g.key, `top ${g.top}, k003 ${g.key}`);
+    const p = c.fx.read(FILES180.page), st = c.fx.read(FILES180.state), ns = c.nums();
+    T.check("R180c both are translated now, nothing kept", p.sections.find((x) => x.id === "top").html.includes("é") && !p.source.kept.length && !st.kept.length && st.catalogue.k003 === hash16(c.fx.en.k003), `kept ${JSON.stringify(p.source.kept)} / ${st.kept.length} keys`);
+    T.check("R180c a translated item has no count: no number is left in the state, the page or the index", !ns.state.length && !ns.page.length && !ns.index.length, JSON.stringify(ns));
+    T.check("R180c the next run sends neither again", !g2.top && !g2.key, `top ${g2.top}, k003 ${g2.key}`);
+  } finally { await c.close(); }
+});
+
+/* point 2: a change to the English resets the count: three more runs, not one */
+await T.attempt("R180d", async () => {
+  const c = await ctx180("rules");
+  try {
+    for (let i = 0; i < 4; i++) await c.go();
+    c.fx.setSection("readme", "top", { html: c.fx.pages.readme.sections.find((x) => x.id === "top").html.replace("tidy", "calm and orderly") });
+    c.fx.setKey("k003", "You have {n} items waiting");
+    const sends = [];
+    for (let i = 5; i <= 8; i++) { const g = await c.go(); sends.push(g); if (i === 5) T.check("R180d after the English changed, the first keep stores a count of 1 again (not 4)", only180(c.nums(), 1), JSON.stringify(c.nums())); }
+    T.check("R180d the changed section is sent on three runs in a row after its English changed, then skipped", same180(sends.map((s) => s.top), [true, true, true, false]), JSON.stringify(sends.map((s) => s.top)));
+    T.check("R180d the changed key k003 is sent on three runs in a row after its English changed, then skipped", same180(sends.map((s) => s.key), [true, true, true, false]), JSON.stringify(sends.map((s) => s.key)));
+  } finally { await c.close(); }
+});
+
+/* point 3: an item kept before this change (a real hash, no count) is sent on the next run */
+for (const how of ["rules", "ok"]) await T.attempt(`R180e ${how}`, async () => {
+  const c = await ctx180(how);
+  try {
+    c.fx.translated("de", { kept: ["readme/top", "k003"] });
+    const g = await c.go();
+    T.exit(`R180e (${how}) the run over an already-kept section and key exits 0`, g.r, 0);
+    T.check(`R180e (${how}) the already-kept section is sent`, g.top, `sent ${JSON.stringify(g.qs.map((q) => q.customId))}`);
+    T.check(`R180e (${how}) the already-kept key k003 is sent, alone in its chunk`, g.qs.some((q) => q.customId.startsWith("site/") && same180(KEYS180(q), ["k003"])), `sent ${JSON.stringify(g.qs.map((q) => [q.customId, KEYS180(q)]))}`);
+    T.check(`R180e (${how}) nothing else is sent`, g.qs.length >= 2 && g.qs.every((q) => q.customId === `${TOP}@de` || (q.customId.startsWith("site/") && same180(KEYS180(q), ["k003"]))), JSON.stringify(g.qs.map((q) => q.customId)));
+    const p = c.fx.read(FILES180.page), ns = c.nums();
+    if (how === "ok") T.check("R180e (ok) answered well, both are translated and carry no count", !p.source.kept.length && p.sections.find((x) => x.id === "top").html.includes("é") && !ns.state.length && !ns.page.length, `kept ${JSON.stringify(p.source.kept)}, numbers ${JSON.stringify(ns)}`);
+    else T.check("R180e (rules) kept again, the count is 1: it started at 0", only180(ns, 1), JSON.stringify(ns));
+  } finally { await c.close(); }
+});
+
+/* point 4: an item the API failed is sent again on every run and never counted */
+await T.attempt("R180f", async () => {
+  const c = await ctx180("errored");
+  try {
+    const sends = [];
+    for (let i = 1; i <= 5; i++) sends.push(await c.go());
+    T.check("R180f an errored section and chunk are sent on each of five runs (no budget for the API's trouble)", sends.every((s) => s.top && s.key), JSON.stringify(sends.map((s) => [s.top, s.key])));
+    const p = c.fx.read(FILES180.page), st = c.fx.read(FILES180.state), ns = c.nums();
+    T.check("R180f the section and the key hold the retry hash, as today", p.sections.find((x) => x.id === "top").en === "0000000000000000" && st.catalogue.k003 === "0000000000000000", `${p.sections.find((x) => x.id === "top").en} / ${st.catalogue.k003}`);
+    T.check("R180f and no count is stored for them", !ns.state.length && !ns.page.length && !ns.index.length, JSON.stringify(ns));
+  } finally { await c.close(); }
+});
+
+/* point 5: the report names each kept item's attempts and whether the next run sends it again */
+await T.attempt("R180g", async () => {
+  const c = await ctx180("rules");
+  try {
+    const AGAIN = /sent again|will be (sent|retried|tried)|retried?\b|next run|\btrue\b/i, STOP = /not (be )?(sent|retried|tried)|no more|skipp|will not|won't|exhaust|no further|\bfalse\b|gives? up|until (its |the )?English changes/i;
+    const about = (rep, token) => {
+      const flat = (v) => (Array.isArray(v) ? v.flatMap(flat) : v && typeof v === "object" ? Object.values(v).flatMap(flat) : [String(v)]), out = [];
+      for (const e of Array.isArray(rep.kept) ? rep.kept : []) { const t = flat(e); if (t.some((x) => x.includes(token))) out.push(t.join(" | ")); }
+      for (const l of String(rep.summary || "").split("\n")) if (l.includes(token)) out.push(l);
+      return out.map((t) => t.split("docs/readme/top").join(" ").split("site/de/1").join(" ").split("@de").join(" "));
+    };
+    for (const n of [1, 2, 3]) {
+      const g = await c.go();
+      T.exit(`R180g run ${n} exits 0`, g.r, 0);
+      const rep = c.fx.readReport();
+      for (const [what, token] of [["the section", "docs/readme/top"], ["the key k003", "k003"]]) {
+        const ts = about(rep, token), digit = new RegExp(`\\b${n}\\b`);
+        T.check(`R180g after keep ${n} the report says ${what} has had ${n} attempt${n > 1 ? "s" : ""}`, ts.some((t) => digit.test(t)), JSON.stringify(ts).slice(0, 240));
+        if (n < 3) T.check(`R180g after keep ${n} the report says the next run will send ${what} again`, ts.some((t) => digit.test(t) && AGAIN.test(t) && !STOP.test(t)), JSON.stringify(ts).slice(0, 240));
+        else T.check(`R180g after keep 3 the report says the next run will not send ${what} again`, ts.some((t) => digit.test(t) && STOP.test(t)), JSON.stringify(ts).slice(0, 240));
+      }
+    }
+  } finally { await c.close(); }
+});
+
+/* point 7: what reads the state and the pages accepts a count of 0 to 3 and refuses any other. The field's name is not
+   fixed here: it is found as the number the tool itself writes once it keeps an item (a count of 1), in the state, the
+   page and the index, and each case rewrites that number */
+await T.attempt("R180i", async () => {
+  const { stateProblems, catalogueProblems } = await import(pathToFileURL(join(REPO, "tools/i18n/lib.mjs")).href);
+  const c = await ctx180("rules");
+  try {
+    const g = await c.go();
+    T.exit("R180i a run that keeps the section and k003 exits 0", g.r, 0);
+    const where = Object.fromEntries(Object.entries(FILES180).map(([n, f]) => [n, { file: f, paths: nums180(c.fx.read(f)).map((x) => x.path) }]));
+    const found = ["state", "page"].every((n) => where[n].paths.length >= 1);
+    T.check("R180i the tool writes a number beside the kept item in the state file and in the page (its count)", found, `numbers found: state ${where.state.paths.length}, page ${where.page.paths.length}, index ${where.index.paths.length}`);
+    const setAt = (j, path, v) => { let o = j; for (const k of path.slice(0, -1)) o = o[k]; o[path[path.length - 1]] = v; };
+    const withValue = (v) => {
+      const out = {};
+      for (const [n, w] of Object.entries(where)) { const j = JSON.parse(JSON.stringify(c.fx.read(w.file))); for (const p of w.paths) setAt(j, p, v); out[n] = j; }
+      return out;
+    };
+    const cat = c.fx.read("assets/i18n/de.json");
+    const stateCheck = (j) => [...catalogueProblems(c.fx.en, cat, "cat", j), ...stateProblems(c.fx.en, cat, j, "state", "cat")];
+    const dir = join(c.fx.tmp, "shape"), shapeCheck = (pg, ix) => {
+      rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "guide.json"), readFileSync(c.fx.at("assets/docs-i18n/de/guide.json")));
+      writeFileSync(join(dir, "readme.json"), JSON.stringify(pg)); writeFileSync(join(dir, "index.json"), JSON.stringify(ix));
+      const r = spawnSync(process.execPath, [join(REPO, "tools/ci/docs-i18n-shape.mjs"), dir, c.fx.at("tools/docs-sources.json"), c.fx.at("assets/docs"), "--same-english"], { encoding: "utf8" });
+      return { status: r.status, text: `${r.stdout}${r.stderr}` };
+    };
+    for (const v of [0, 1, 2, 3]) {
+      if (!found) { T.check(`R180i a count of ${v} is accepted (state and page)`, false, "no count found to rewrite"); continue; }
+      const w = withValue(v), sp = stateCheck(w.state), sh = shapeCheck(w.page, w.index);
+      T.check(`R180i a count of ${v} is accepted by the state rules (i18n-check, tools/i18n/lib.mjs)`, sp.length === 0, sp.slice(0, 2).join(" | "));
+      T.check(`R180i a count of ${v} is accepted by docs-i18n-shape`, sh.status === 0, `exit ${sh.status}: ${sh.text.slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    for (const [name, v] of [["\"x\"", "x"], ["-1", -1], ["4", 4], ["1.5", 1.5], ["\"1\" (text)", "1"], ["null", null]]) {
+      if (!found) { T.check(`R180i a count of ${name} is refused (state and page)`, false, "no count found to rewrite"); continue; }
+      const w = withValue(v), sp = stateCheck(w.state), sh = shapeCheck(w.page, w.index);
+      T.check(`R180i a count of ${name} is refused by the state rules`, sp.length > 0, "accepted");
+      T.check(`R180i a count of ${name} is refused by docs-i18n-shape`, sh.status === 1, `exit ${sh.status}: ${sh.text.slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+  } finally { await c.close(); }
 });
 T.done();
