@@ -103,9 +103,11 @@ await T.attempt("T14", async () => {
     const rep = fx.readReport();
     T.check("T14e the report lists the section with its rule", reportNames(rep, TOP, RULE_A), "docs/readme/top and a skeleton rule");
     T.check("T14f the report lists the key with its rule", reportNames(rep, "k003", RULE_K), "k003 and a placeholder rule");
+    /* #180: a kept item is sent again on the next two runs (three attempts in all), then not while its English is unchanged */
+    for (let i = 0; i < 2; i++) await runTool(fx, argsFor(fx, fake, "--langs", "de"));
     const posts = fake.posts;
     r = await runTool(fx, argsFor(fx, fake, "--langs", "de"));
-    T.check("T14g a kept item is not sent again while its English is unchanged", r.code === 0 && fake.posts === posts, `exit ${r.code}, ${fake.posts - posts} new batches`);
+    T.check("T14g after three kept attempts an item is not sent again while its English is unchanged", r.code === 0 && fake.posts === posts, `exit ${r.code}, ${fake.posts - posts} new batches`);
   } finally { await fake.close(); fx.cleanup(); }
 });
 
