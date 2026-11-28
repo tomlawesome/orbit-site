@@ -4,7 +4,8 @@
  *
  *   - the catalogue rules: a catalogue has en.json's keys (a key missing with no hash in its state is pending translation and shown in English, #159 D-F1, decision 12a), no others, each a non-empty string with English's {holes}
  *     and bare inline tags; its state file (tools/i18n/state/<lang>.json) has exactly the catalogue's keys, each a
- *     16-hex hash, and a kept key (left in English after a failed check) holds English's value;
+ *     16-hex hash, and a kept key (left in English after a failed check) holds English's value; an optional `attempts`
+ *     gives a kept key its number of attempts so far, a whole number 0 to 3 (#180);
  *   - a translated docs section's derived fields (spec 2.3): text, the html's words (heading anchors and mermaid
  *     sources dropped, entities decoded, whitespace collapsed), and summary, those of the first paragraph, list or
  *     table after the heading, cut at a word before 170 characters with an ellipsis, as tools/import-docs.mjs cuts.

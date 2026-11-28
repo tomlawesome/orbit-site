@@ -28,7 +28,7 @@
  * poll with a resumable job id (spec amendment 1): a batch not ended within --timeout-minutes is left running, a
  * resume token printed, exit 5. The token is <batch>.<digest> (round 1) or <round-1 batch>.<round-2 batch>.<digest>
  * (the retry round), the digest being hash16 of the round-1 request list with bare ids (r0000, ...; the params: the
- * English, the prompt, the model). A later run with --resume <token> or TRANSLATE_BATCH_ID=<token> submits nothing for those
+ * English, the prompt, the model; on a run that retries kept items, also their attempt counts, #180). A later run with --resume <token> or TRANSLATE_BATCH_ID=<token> submits nothing for those
  * batches, rebuilds the request list, refuses it unless its digest is the token's (so a translation of other English
  * is never stamped with this English's hash), checks the batch holds its ids and finishes from the results, round
  * 1's included. A bare batch id is taken only when this machine's record (~/.cache/orbit-translate/batches.json,
