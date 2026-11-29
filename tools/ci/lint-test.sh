@@ -587,6 +587,24 @@ door_case "a door module using import.meta.url" assets/door/stars.js 'export con
 door_case "a site module importing inside the folder" assets/js/sky.js 'import { DAWN_FAR as Z } from "../door/stars.js";' "assets/js/sky.js:.*index.js"
 # Case (n): a url() in door.css reaching outside the folder -> fails, names door.css.
 door_case "a door.css url outside the folder" assets/door/door.css '#door .x{background:url(../img/mark.svg)}' "assets/door/door.css -> ../img/mark.svg"
+# Cases (pre1)-(pre2) judge the refs section's modulepreload rule (#162 ALL-F4): index.html's list must be the module
+# graph of its entry, no more and no less. preload_case <label> <sed expression> <named>: index.html edited by the sed
+# expression must fail the refs section with a message naming <named>.
+preload_case() {
+  sed -i "$2" index.html
+  commit_all "$1"
+  lint_to_out refs
+  if [ "$rc" -eq 1 ] && grep -q "$3" "$out"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 naming $3)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+preload_case "(pre1) a module the page imports missing from the preload list" '\|<link rel="modulepreload" href="assets/door/busy.js" />|d' "assets/door/busy.js is imported by the page's modules but not modulepreloaded"
+preload_case "(pre2) a preload of a module nothing imports" 's|<link rel="modulepreload" href="assets/door/busy.js" />|&\n  <link rel="modulepreload" href="assets/js/planets3d.js" />|' "assets/js/planets3d.js is modulepreloaded but no module of the page imports it"
 # Cases (n2)-(n9) judge the outside-address rule of the same section (issue #72, owner rule 2026-10-20: nothing the
 # Orbit app uses may load from an outside source, and Orbit copies assets/door/ unchanged): an http://, https:// or
 # protocol-relative //host address in a door .js or in door.css fails and names the file, except the SVG namespace.
