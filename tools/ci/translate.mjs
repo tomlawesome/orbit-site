@@ -20,7 +20,12 @@
  *
  * Writes, under --out (default the checkout): assets/i18n/<lang>.json and tools/i18n/state/<lang>.json, and
  * assets/docs-i18n/<lang>/<slug>.json and index.json (spec 1); and the report (default translate-report.json).
- * A file whose content would not change is not rewritten.
+ * A file whose content would not change (the same JSON, whatever its layout) is not rewritten.
+ *
+ * A key of en.json is text, or a plural entry (#179): a count's wording as {category: text}. A plural key is one item in the
+ * request, {id, plural: {one, other}, forms: {category: [sample numbers]}, single: [categories]}, and is answered as one
+ * item per category the language needs, with the id "<key>#<category>"; the key is written as an object, and a key
+ * whose forms are not all good is kept whole in English. Its hash is hash16 of sourceText (tools/i18n/lib.mjs).
  *
  * Requests go out as one Message Batch with custom_ids r0000-<key>, r0001-<key>, ... (the index in the run's request
  * list, which is in language order and then plan order, and the idempotency key: the first 12 hex of the run's
@@ -65,7 +70,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { htmlTokens } from "../sanitise-html.mjs";
 import { checkDocs } from "./docs-shape.mjs";
 import { offMarkup, markupProblems } from "./docs-markup.mjs";
-import { hash16, sectionText, catalogueProblems, valueProblem, textOf, summaryOf, decode, HASH, MAX_ATTEMPTS } from "../i18n/lib.mjs";
+import { hash16, sectionText, catalogueProblems, valueProblem, formProblems, pluralInfo, sourceText, isPlural, WORD_HOLES, textOf, summaryOf, decode, HASH, MAX_ATTEMPTS } from "../i18n/lib.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MODEL = "claude-opus-5-5";
@@ -178,7 +183,9 @@ export function loadEnglish(root) {
   let en, sources, index;
   try { en = readJson(join(root, "assets/i18n/en.json")); } catch { throw new Exit(2, "assets/i18n/en.json is not JSON"); }
   if (!isObj(en) || !Object.keys(en).length) throw new Exit(2, "assets/i18n/en.json is not an object of key to text");
-  for (const [k, v] of Object.entries(en)) if (typeof v !== "string" || !v.trim()) throw new Exit(2, `assets/i18n/en.json: "${k}" is not text`);
+  for (const [k, v] of Object.entries(en)) if (!isPlural(v) && (typeof v !== "string" || !v.trim())) throw new Exit(2, `assets/i18n/en.json: "${k}" is not text or a plural entry`);
+  /* a plural entry holds the forms English needs and {n} in its other form (the lint also keeps {n} out of text) */
+  for (const [k, v] of Object.entries(en)) if (isPlural(v) && (typeof v.other !== "string" || !/\{n\}/.test(v.other) || formProblems(v, v, "en").length)) throw new Exit(2, `assets/i18n/en.json: "${k}" is not a valid plural entry (one and other, each text, other with {n})`);
   try { sources = readJson(join(root, "tools/docs-sources.json")); } catch { throw new Exit(2, "tools/docs-sources.json is not JSON"); }
   const dir = join(root, "assets/docs");
   const problems = checkDocs(dir, sources);
@@ -215,7 +222,14 @@ export function systemText(glossary) {
     "8. Keep numbers, URLs, file names, commands, product names and people's names as they are.",
     "9. Answer with the JSON the schema asks for and nothing else: no preface, no note. For a section, give its " +
       "title, html and subs (each sub-heading's id unchanged, its title translated); for a set of texts, every id " +
-      "given, once, with its text.",
+      "given, once, with its text (an item with plural is answered as rule 10 says).",
+    "10. An item with plural is a count. plural is the English for one and for other numbers; forms lists the plural " +
+      "categories of the target language, each with example numbers. Answer it with one item per category in forms, " +
+      "its id the item's id, then #, then the category (callout#few), its text the wording a native reader expects for " +
+      "those numbers, the counted noun in the form the number takes. {n} is the number and is kept in every form, " +
+      "except that a category named in single may write its number in words (\"one document\", \"two documents\").",
+    `11. In a language written with Chinese characters or kana, write no space between a ${WORD_HOLES.map((h) => `{${h}}`).join(", ")} placeholder and the ` +
+      "text beside it: the page fills it with words of the language itself, so a space reads as a gap in a word.",
     "Glossary (JSON):",
     JSON.stringify(glossary, null, 1),
   ].join("\n\n");
@@ -258,6 +272,14 @@ function request(item, system, broke, custom_id) {
 }
 
 /* ---------------------------------------------------------------- the plan -- */
+/* one key as the request carries it: text as {id, text}; a plural entry as {id, plural: {one, other}, forms, single}, forms the
+   language's required categories with sample numbers, single those that may write their number in words (#179) */
+function askFor(id, v, lang) {
+  if (!isPlural(v)) return { id, text: v };
+  let info;
+  try { info = pluralInfo(lang); } catch (e) { throw new Exit(1, `${lang}: ${e.message}`); }
+  return { id, plural: { one: v.one, other: v.other }, forms: info.samples, single: info.single };
+}
 async function planLanguage(root, lang, L, eng, only) {
   const plan = { lang, L, items: [], cat: null, state: null, pages: {}, unchanged: 0 };
   if (only !== "docs") {
@@ -268,15 +290,16 @@ async function planLanguage(root, lang, L, eng, only) {
     plan.hashes = {};
     const due = [];
     for (const [k, v] of Object.entries(eng.en)) {
-      plan.hashes[k] = await hash16(v);
-      const changed = plan.state.catalogue[k] !== plan.hashes[k] || typeof plan.cat[k] !== "string";
+      plan.hashes[k] = await hash16(sourceText(v));
+      /* a key is also due when the catalogue's value is not of the kind English's is (text, or a plural entry) */
+      const changed = plan.state.catalogue[k] !== plan.hashes[k] || (isPlural(v) ? !isPlural(plan.cat[k]) : typeof plan.cat[k] !== "string");
       if (changed || (keptNow.has(k) && countOf(plan.state.attempts, k) < MAX_ATTEMPTS)) due.push(k); else plan.unchanged++;
     }
     for (let i = 0; i < due.length; i += CHUNK) {
       const keys = due.slice(i, i + CHUNK), id = `site/${lang}/${i / CHUNK + 1}`;
       /* an item sent again for its kept answer (#180) carries the attempts it had, which the run's digest takes in */
       const tries = Object.fromEntries(keys.filter((k) => keptNow.has(k) && plan.state.catalogue[k] === plan.hashes[k]).map((k) => [k, countOf(plan.state.attempts, k)]));
-      const payload = { items: keys.map((k) => ({ id: k, text: eng.en[k] })) };
+      const payload = { items: keys.map((k) => askFor(k, eng.en[k], lang)) };
       plan.items.push({ kind: "chunk", id, lang, L, customId: `${id}@${lang}`, keys, payload, tries: Object.keys(tries).length ? tries : null, chars: JSON.stringify(payload).length });
     }
   }
@@ -411,29 +434,51 @@ export function checkSection(item, text, glossary) {
   return { problems: [], section: { id: eng.id, title: a.title, html: a.html, summary: summaryOf(a.html), text: textOf(a.html), subs: a.subs.map((x) => ({ id: x.id, title: x.title })) } };
 }
 
-/* the answer for a chunk: per key, its problems or its text */
+/* the answer for a chunk: per key, its problems or its text (a plural key: its object of category to text). A plural key is
+   answered as one item per category the language needs, id "<key>#<category>", and is good only when every one is */
 export function checkChunk(item, text, en, glossary) {
   const script = item.L.script, cjk = script === "cjk";
   const all = (why) => ({ bad: Object.fromEntries(item.keys.map((k) => [k, [why]])), good: {} });
+  const catsOf = (k) => (isPlural(en[k]) ? pluralInfo(item.lang).required : null);
+  const asked = item.keys.flatMap((k) => (catsOf(k) ? catsOf(k).map((c) => `${k}#${c}`) : [k]));
   let a;
   try { a = JSON.parse(text); } catch { return all("(g) the answer is not JSON"); }
   if (!isObj(a) || Object.keys(a).join(",") !== "items" || !Array.isArray(a.items) || !a.items.every((x) => isObj(x) && Object.keys(x).sort().join(",") === "id,text" && typeof x.id === "string" && typeof x.text === "string")) {
     return all("(g) the answer does not match the schema {items: [{id, text}]}");
   }
   const ids = a.items.map((x) => x.id);
-  if (new Set(ids).size !== ids.length || ids.some((k) => !item.keys.includes(k))) return all("(j) a key is returned twice or a key that was not asked for is returned");
+  if (new Set(ids).size !== ids.length || ids.some((k) => !asked.includes(k))) return all("(j) a key is returned twice or a key that was not asked for is returned");
   const bad = {}, good = {};
+  /* the rules every text of an answer meets, against the English text it stands for */
+  const textRules = (enText, got, name) => {
+    const p = [];
+    if (dangers(got) > dangers(enText)) p.push(`(h) ${name} adds a <script, <style, javascript: or on*= handler`);
+    const miss = glossaryMiss(glossary, enText, got, cjk);
+    if (miss.length) p.push(`(n) ${name === "the text" ? "" : `${name}: `}the glossary keep term ${miss.join(", ")} is missing (it stays as written)`);
+    return p;
+  };
   for (const k of item.keys) {
+    const cats = catsOf(k), p = [];
+    if (cats) {
+      const forms = {};
+      for (const c of cats) {
+        const got = a.items.find((x) => x.id === `${k}#${c}`);
+        if (got) forms[c] = got.text; else p.push(`(j) the "${c}" form (${k}#${c}) is missing from the answer`);
+      }
+      if (!p.length) {
+        for (const { form, why } of formProblems(en[k], forms, item.lang, script)) p.push(why === `form "${form}" is empty` ? `(l) the "${form}" form is empty` : `(k) the ${why}`);
+        if (!p.length) for (const c of cats) p.push(...textRules(en[k].other, forms[c], `the "${c}" form`));
+      }
+      if (p.length) bad[k] = p; else good[k] = forms;
+      continue;
+    }
     const got = a.items.find((x) => x.id === k);
     if (!got) { bad[k] = ["(j) the key is missing from the answer"]; continue; }
-    const p = [];
-    const why = valueProblem(en[k], got.text);
+    const why = valueProblem(en[k], got.text, item.lang, script);
     if (why) p.push(why === "is empty" ? "(l) the text is empty" : `(k) the text ${why}`);
     else {
       if (en[k].length >= RATIO_MIN_CHARS) { const r = ratioProblem(en[k].length, got.text.length, script, "(m)"); if (r) p.push(r); }
-      if (dangers(got.text) > dangers(en[k])) p.push("(h) the text adds a <script, <style, javascript: or on*= handler");
-      const miss = glossaryMiss(glossary, en[k], got.text, cjk);
-      if (miss.length) p.push(`(n) the glossary keep term ${miss.join(", ")} is missing (it stays as written)`);
+      p.push(...textRules(en[k], got.text, "the text"));
     }
     if (p.length) bad[k] = p; else good[k] = got.text;
   }
@@ -631,6 +676,12 @@ function resultText(r) {
   if (m.stop_reason === "max_tokens") return { fail: "(g) the answer was cut off at max_tokens", cutoff: true, usage: m.usage };
   const text = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === "text").map((b) => b.text).join("");
   return { text, usage: m.usage };
+}
+
+/* a file's text against what would be written: the same text, or the same JSON in another layout */
+function sameContent(old, text) {
+  if (old === text) return true;
+  try { return JSON.stringify(JSON.parse(old)) === JSON.stringify(JSON.parse(text)); } catch { return false; }
 }
 
 /* ---------------------------------------------------------------- the run -- */
@@ -870,7 +921,7 @@ export async function run(opts) {
     /* write: only what changes; stale pages of a language written here are removed */
     let written = 0;
     for (const [f, text] of files) {
-      if (existsSync(f) && readFileSync(f, "utf8") === text) continue;
+      if (existsSync(f) && sameContent(readFileSync(f, "utf8"), text)) continue;
       mkdirSync(dirname(f), { recursive: true });
       writeFileSync(`${f}.tmp`, text);
       renameSync(`${f}.tmp`, f);
