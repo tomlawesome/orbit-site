@@ -23,6 +23,8 @@ step 8: after merge: <what>
 step 9: not needed: <owner decision>
 
 Commit the record with `git commit --trailer "Signed-off-by: <your name>"`; the name below
-must be the author of the last commit that touched this file.
+must be the author of the last commit that touched this file. The sign-off records who followed
+the steps; it is not proof of identity. The owner's approval on the merge request is what
+authorises the release.
 
 Signed-off-by: <your name>
