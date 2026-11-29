@@ -21,6 +21,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { dimsOfPath, unplace } from "./map-sizes-lib.mjs";
 
 const INDEX = "../../assets/door/index.js";
 const LOST_LINE = /flight world: off: the context was lost/;
@@ -92,12 +93,12 @@ if (process.argv[2] === "--child") {
   globalThis.ImageData = class { constructor() { this.probe = true; } };
   /* a bitmap: the crop probe's (and what is cut from it) is marked, so the probe is left out of the counts */
   globalThis.createImageBitmap = async (src, ...r) => {
-    const cut = r.length >= 4;
-    return { width: cut ? r[2] : (src.probe ? 1 : 64), height: cut ? r[3] : (src.probe ? 2 : 64), probe: !!src.probe, close() {} };
+    const cut = r.length >= 4, d = src.path && dimsOfPath(src.path);   /* (a map's bitmap has its file's size: upload.js refuses a size that is not its level's, #162) */
+    return { width: cut ? r[2] : (src.probe ? 1 : d ? d[0] : 64), height: cut ? r[3] : (src.probe ? 2 : d ? d[1] : 64), probe: !!src.probe, close() {} };
   };
   /* the pictures' fetches are held until the test lets them go (after the destroy) */
   let release; const gate = new Promise((r) => { release = r; });
-  globalThis.fetch = () => gate.then(() => ({ ok: true, blob: async () => ({ size: 1 }) }));
+  globalThis.fetch = (url) => gate.then(() => ({ ok: true, blob: async () => ({ size: 1, path: unplace(url) }) }));
   const lines = [];
   console.info = (...a) => { lines.push(a.join(" ")); };
   console.warn = () => {};

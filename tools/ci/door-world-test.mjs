@@ -204,9 +204,10 @@ async function mipsCase({ fail }) {
     fetch: (u) => {
       failedUrl ??= u;
       if (refusing && u === failedUrl) return Promise.reject(new Error("the network dropped"));
-      return Promise.resolve({ ok: true, blob: async () => ({ size: 1 }) });
+      return Promise.resolve({ ok: true, blob: async () => blobOf(unplace(u)) });
     },
   });
+  installBitmaps();                                             /* a picture has the size its file has (upload.js refuses any other, #162) */
   const door = await import(INDEX);
   const d = door.createDoor({ typingWait: 0, flags: {} });
   const journey = d.journey(page.journeyOptions());
