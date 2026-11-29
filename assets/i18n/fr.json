@@ -221,8 +221,10 @@
   "docs-none-in": "Rien dans {group} n'en parle. Essaie un autre mot, {everywhere}, ou {ask}.",
   "docs-look-everywhere": "cherche partout",
   "docs-ask": "pose la question sur le dépôt",
-  "docs-answer": "{n} réponse",
-  "docs-answers": "{n} réponses",
+  "docs-answers": {
+    "one": "{n} réponse",
+    "other": "{n} réponses"
+  },
   "docs-answers-in": "{answers} dans {group}",
   "docs-everywhere": "partout",
   "docs-set-from": "établi à partir de {source}",
@@ -255,16 +257,24 @@
   "decide": "Décider",
   "tap-again-to-add": "touche encore pour ajouter",
   "tap-again-to-dismiss": "touche encore pour ignorer",
-  "inbox-label": "Boîte de réception — {n} en attente",
+  "inbox-label": {
+    "one": "Boîte de réception — {n} en attente",
+    "other": "Boîte de réception — {n} en attente"
+  },
   "found-in-document": "Trouvé dans 1 document transféré · se renouvelle le {date} · {cost}",
   "sun-label": "{name}, ce foyer",
   "fly-to": "Aller vers {name}",
   "body-label": "{title}, {when}",
   "callout-suggestion": "suggéré · se renouvelle {when} · {cost}",
-  "callout-document": "{n} document",
-  "callout-documents": "{n} documents",
+  "callout-documents": {
+    "one": "{n} document",
+    "other": "{n} documents"
+  },
   "today-line": "AUJOURD'HUI · {weekday} {date}",
-  "month-count": "{n} en approche",
+  "month-count": {
+    "one": "{n} en approche",
+    "other": "{n} en approche"
+  },
   "horizon-past": "— au-delà de l'horizon : rien de prévu après {month} —",
   "horizon-empty": "— rien en orbite pour l'instant —",
   "repeat-none": "ponctuel",
@@ -289,7 +299,10 @@
   "kind-inspection": "contrôle",
   "kind-renewal": "renouvellement",
   "kind-expiry": "expiration",
-  "reminder-before": "{n} j avant",
+  "reminder-before": {
+    "one": "{n} j avant",
+    "other": "{n} j avant"
+  },
   "value-today": "aujourd'hui",
   "value-snoozed": "une semaine, à partir du dernier rappel",
   "button-complete": "terminer",

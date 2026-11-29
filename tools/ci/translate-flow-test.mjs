@@ -58,6 +58,8 @@
  *       the rest (R180i); the dry-run estimate is in translate-plan-test.mjs (R180h)
  *
  * Assumption (the spec leaves it open): --poll-seconds and --timeout-minutes take fractions (0.05, 0.02).
+ *   P7g-l, P9g-h (#179) a plural key answered per category is written as an object; a missing or broken form keeps the key in English;
+ *       a spaced hole beside Japanese is a broken rule
  *
  *   node tools/ci/translate-flow-test.mjs
  */
@@ -67,7 +69,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { startFake } from "./fake-claude.mjs";
-import { T, REPO, swap, translateHtml, mkFixture, runTool, argsFor, snapshot, reportNames, hash16, sectionHash, textOf, summaryOf } from "./translate-fixture.mjs";
+import { T, REPO, swap, translateHtml, mkFixture, runTool, argsFor, snapshot, reportNames, hash16, sectionHash, textOf, summaryOf, PL_KEY, PL_EN, AR, formText, pluralScript } from "./translate-fixture.mjs";
 
 const RULE_A = /skeleton|\btags?\b|\(a\)/i, RULE_K = /holes?|placeholder|\{|\btags?\b|\(k\)/i;
 const TOP = "docs/readme/top", dropStrong = (a) => { a.html = a.html.replace("<strong>", "").replace("</strong>", ""); return a; };
@@ -800,5 +802,47 @@ await T.attempt("R180i", async () => {
       T.check(`R180i a count of ${name} is refused by docs-i18n-shape`, sh.status === 1, `exit ${sh.status}: ${sh.text.slice(0, 160).replace(/\n/g, " | ")}`);
     }
   } finally { await c.close(); }
+});
+/* #179 (decision note 2.4 and 2.7, P7 and P9): a plural key is answered as one item per category, written as an object, kept whole
+   in English when any form breaks a rule; the ja/zh-Hans space rule makes a spaced hole a broken rule */
+const CATS = ["zero", "one", "two", "few", "many", "other"];
+const plFx = () => { const fx = mkFixture({ keys: 20 }); fx.languages.ar = AR; fx.setKey(PL_KEY, PL_EN); return fx; };
+await T.attempt("P7g plural answer written", async () => {
+  const fx = plFx(), fake = await startFake({ script: pluralScript() });
+  try {
+    const r = await runTool(fx, argsFor(fx, fake, "--langs", "ar", "--only", "site"));
+    T.exit("P7g a run with all six forms answered exits 0", r, 0);
+    const cat = fx.read("assets/i18n/ar.json"), st = fx.read("tools/i18n/state/ar.json");
+    T.check("P7h the key is written as an object with the six forms, in the words answered", JSON.stringify(Object.fromEntries(CATS.map((c) => [c, cat[PL_KEY] && cat[PL_KEY][c]]))) === JSON.stringify(Object.fromEntries(CATS.map((c) => [c, formText(c)]))) && Object.keys(cat[PL_KEY] || {}).length === 6, JSON.stringify(cat[PL_KEY]));
+    T.check("P7i its hash is of the forms in the fixed order and it is not kept", st.catalogue[PL_KEY] === hash16(JSON.stringify([["one", PL_EN.one], ["other", PL_EN.other]])) && !st.kept.includes(PL_KEY), `${st.catalogue[PL_KEY]} kept ${JSON.stringify(st.kept)}`);
+    T.check("P7j a string key keeps the hash of its text and its translation", st.catalogue.k001 === hash16(fx.en.k001) && cat.k001 === swap(fx.en.k001), `${st.catalogue.k001}`);
+  } finally { await fake.close(); fx.cleanup(); }
+});
+for (const [name, opts, why] of [["P7k a missing category", { drop: "few" }, "few"], ["P7l a form that breaks a rule ({n} dropped from many)", { texts: { [`${PL_KEY}#many`]: "many-form" } }, "many"]]) {
+  await T.attempt(name, async () => {
+    const fx = plFx(), fake = await startFake({ script: pluralScript(opts) });
+    try {
+      const r = await runTool(fx, argsFor(fx, fake, "--langs", "ar", "--only", "site"));
+      T.exit(`${name}: the run exits 0`, r, 0);
+      const cat = fx.read("assets/i18n/ar.json"), st = fx.read("tools/i18n/state/ar.json");
+      T.check(`${name}: the whole key is kept in English, listed in kept, its hash recorded`, JSON.stringify(cat[PL_KEY]) === JSON.stringify(PL_EN) && st.kept.includes(PL_KEY) && st.catalogue[PL_KEY] === hash16(JSON.stringify([["one", PL_EN.one], ["other", PL_EN.other]])), `${JSON.stringify(cat[PL_KEY])} kept ${JSON.stringify(st.kept)}`);
+      const second = fake.batches[1] ? fake.batches[1].requests : [], tail = second.map((q) => q.user.split(/previous answer broke/i)[1] || "").join("\n");
+      T.check(`${name}: a retry batch is sent and its feedback names the key and the ${why} form`, fake.batches.length === 2 && tail.includes(PL_KEY) && new RegExp(`\\b${why}\\b`).test(tail), `${fake.batches.length} batches; ${tail.slice(0, 160)}`);
+    } finally { await fake.close(); fx.cleanup(); }
+  });
+}
+await T.attempt("P9g ja space rule", async () => {
+  /* a hole the page fills with its own words ({when}) beside Japanese text takes no space; a spaced answer is a broken rule, retried, then kept */
+  const K = "pl002", en = "Renews {when} by {cost}";
+  for (const [name, text, kept] of [["spaced", "{when} に更新 {cost}", true], ["tight", "{when}に更新 {cost}", false]]) {
+    const fx = mkFixture({ keys: 20 }); fx.setKey(K, en);
+    const fake = await startFake({ script: pluralScript({ texts: { [K]: text } }) });
+    try {
+      const r = await runTool(fx, argsFor(fx, fake, "--langs", "ja", "--only", "site"));
+      T.exit(`P9g ${name}: the run exits 0`, r, 0);
+      const cat = fx.read("assets/i18n/ja.json"), st = fx.read("tools/i18n/state/ja.json");
+      T.check(`P9h a ${name} answer is ${kept ? "a broken rule: retried and kept in English" : "accepted and written"}`, kept ? cat[K] === en && st.kept.includes(K) && fake.batches.length === 2 : cat[K] === text && !st.kept.includes(K) && fake.batches.length === 1, `${JSON.stringify(cat[K])} kept ${JSON.stringify(st.kept)}, ${fake.batches.length} batches`);
+    } finally { await fake.close(); fx.cleanup(); }
+  }
 });
 T.done();

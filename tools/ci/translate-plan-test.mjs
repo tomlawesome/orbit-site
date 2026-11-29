@@ -14,6 +14,7 @@
  *   T23 (#144, #159) the output estimate over the English alone, over docs grown by 30% and over a ninth language is
  *       within 15% of a figure worked out from the docs and languages.json the test reads
  *   R180h (#180) the dry run's plan and estimate include a section and a key kept by an earlier run (they are sent again)
+ *   P7m-o, P8a-b (#179) no resend after the migration; the committed tree's plan is the five Arabic keys
  *
  *   node tools/ci/translate-plan-test.mjs
  */
@@ -22,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake } from "./fake-claude.mjs";
 import { run as runPlan, estimate } from "./translate.mjs";
-import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout } from "./translate-fixture.mjs";
+import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN } from "./translate-fixture.mjs";
 
 const run = async (fx, fake, ...more) => runTool(fx, argsFor(fx, fake, ...more));
 const keysOf = (q) => (q.item && q.item.items || []).map((x) => x.id);
@@ -238,5 +239,33 @@ await T.attempt("R180h", async () => {
   T.check("R180h the plan lists the kept section and the kept key's chunk: they will be sent again", kept.ids.includes("docs/readme/top@de") && kept.ids.some((i) => i.startsWith("site/de/")) && !!kept.plan && kept.plan[1] === "2", `${kept.ids.join(",")}; plan ${kept.plan && kept.plan[0]}`);
   T.check("R180h the estimate counts them: the same as for the same two items due by a changed hash, and above that of nothing due", !!kept.est && !!due.est && kept.est[0] === due.est[0] && !!nothing.est && kept.est[0] !== nothing.est[0], `kept ${kept.est && kept.est[0]} | due ${due.est && due.est[0]} | nothing ${nothing.est && nothing.est[0]}`);
   T.check("R180h and the dry run sent nothing", kept.posts === 0 && due.posts === 0, `${kept.posts} posts`);
+});
+/* #179 (decision note 2.4 and 2.6, P7 and P8): after the migration the job does not send again what it already holds, and the
+   committed tree's plan is the five converted keys for ar and nothing in the catalogues of the others */
+await T.attempt("P7m no resend after migration", async () => {
+  const fx = mkFixture({ keys: 20 }), fake = await startFake();
+  try {
+    fx.translated("de");
+    /* the English now holds a plural key; de holds its two forms with the hash of both, as the migration leaves it */
+    fx.setKey(PL_KEY, PL_EN);
+    const cat = fx.read("assets/i18n/de.json"), st = fx.read("tools/i18n/state/de.json");
+    cat[PL_KEY] = { one: "{n} Ding", other: "{n} Dinge" }; st.catalogue[PL_KEY] = hash16(JSON.stringify([["one", PL_EN.one], ["other", PL_EN.other]]));
+    mkdirSync(join(fx.dir, "assets/i18n"), { recursive: true });
+    writeFileSync(fx.at("assets/i18n/de.json"), JSON.stringify(cat)); writeFileSync(fx.at("tools/i18n/state/de.json"), JSON.stringify(st));
+    const before = snapshot(fx.dir), r = await run(fx, fake, "--langs", "de", "--only", "site");
+    T.exit("P7m a run over a catalogue holding the plural key and unchanged strings exits 0", r, 0);
+    T.check("P7n nothing is sent (no string key and not the plural key is due) and nothing is rewritten", r.code === 0 && fake.posts === 0 && !siteQs(fake).length && snapshot(fx.dir) === before, `${fake.posts} batches; ${snapshot(fx.dir) === before ? "unchanged" : "rewritten"}`);
+    fx.setKey(PL_KEY, { one: "{n} item", other: "{n} items" });
+    const r2 = await run(fx, fake, "--langs", "de", "--only", "site");
+    const sent = siteQs(fake).flatMap(keysOf);
+    T.check("P7o changing the English of the plural key makes it, and only it, due", r2.code === 0 && sent.join() === PL_KEY, `exit ${r2.code}; sent ${sent.join()}`);
+  } finally { await fake.close(); fx.cleanup(); }
+});
+await T.attempt("P8a committed plan", async () => {
+  const lines = [];
+  const code = await runPlan({ root: REPO, args: ["--dry-run"], env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
+  const site = lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean).map((m) => [m[1], Number(m[2])]);
+  T.check("P8a the dry run over the committed tree exits 0", code === 0, `exit ${code}`);
+  T.check("P8b it plans catalogue keys for ar alone, and exactly five (docs-answers, callout-documents, reminder-before, month-count, inbox-label)", JSON.stringify(site) === JSON.stringify([["ar", 5]]), JSON.stringify(site));
 });
 T.done();

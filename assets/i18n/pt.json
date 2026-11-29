@@ -221,8 +221,10 @@
   "docs-none-in": "Nada em {group} fala disso. Tente outra palavra, {everywhere} ou {ask}.",
   "docs-look-everywhere": "procure em tudo",
   "docs-ask": "pergunte no repositório",
-  "docs-answer": "{n} resposta",
-  "docs-answers": "{n} respostas",
+  "docs-answers": {
+    "one": "{n} resposta",
+    "other": "{n} respostas"
+  },
   "docs-answers-in": "{answers} em {group}",
   "docs-everywhere": "em todo lugar",
   "docs-set-from": "montado a partir de {source}",
@@ -255,16 +257,24 @@
   "decide": "Decidir",
   "tap-again-to-add": "toque de novo para adicionar",
   "tap-again-to-dismiss": "toque de novo para descartar",
-  "inbox-label": "Caixa de entrada — {n} aguardando",
+  "inbox-label": {
+    "one": "Caixa de entrada — {n} aguardando",
+    "other": "Caixa de entrada — {n} aguardando"
+  },
   "found-in-document": "Encontrado em 1 documento encaminhado · renova em {date} · {cost}",
   "sun-label": "{name}, esta casa",
   "fly-to": "Voar até {name}",
   "body-label": "{title}, {when}",
   "callout-suggestion": "sugerido · renova {when} · {cost}",
-  "callout-document": "{n} documento",
-  "callout-documents": "{n} documentos",
+  "callout-documents": {
+    "one": "{n} documento",
+    "other": "{n} documentos"
+  },
   "today-line": "HOJE · {weekday} {date}",
-  "month-count": "{n} se aproximando",
+  "month-count": {
+    "one": "{n} se aproximando",
+    "other": "{n} se aproximando"
+  },
   "horizon-past": "— além do horizonte: nada agendado depois de {month} —",
   "horizon-empty": "— nada em órbita ainda —",
   "repeat-none": "uma vez só",
@@ -289,7 +299,10 @@
   "kind-inspection": "inspeção",
   "kind-renewal": "renovação",
   "kind-expiry": "expiração",
-  "reminder-before": "{n}d antes",
+  "reminder-before": {
+    "one": "{n}d antes",
+    "other": "{n}d antes"
+  },
   "value-today": "hoje",
   "value-snoozed": "uma semana, a partir do último lembrete",
   "button-complete": "concluir",

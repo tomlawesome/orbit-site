@@ -6,7 +6,7 @@ import { households, account, inbox, today, persist, serialise, hydrate, forget,
 import * as law from "./law.js";
 import { el, reduced } from "./sky.js";
 import { createPlaces } from "./places.js";
-import { tr, inDays, minutesAgo, dotted, isolate } from "./lang.js";
+import { tr, plural, inDays, minutesAgo, dotted, isolate } from "./lang.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -128,7 +128,7 @@ function showBodyCallout(link, it, suggestion, tapped = false) {
   const docs = it.documents?.length ?? 0;
   c.querySelector("small").textContent = suggestion
     ? tr("callout-suggestion", { when: inDays(it.days, "narrow"), cost: law.money(it.costMinor, true) })
-    : dotted([law.tminus(it.days), law.money(it.costMinor, it.costIsEstimate), ...(docs ? [tr(docs === 1 ? "callout-document" : "callout-documents", { n: docs })] : [])]);
+    : dotted([law.tminus(it.days), law.money(it.costMinor, it.costIsEstimate), ...(docs ? [plural("callout-documents", docs)] : [])]);
   c.style.left = "0px"; /* measure unconstrained by the last position */
   c.classList.add("show");
   const w = c.offsetWidth, h = c.offsetHeight;
@@ -286,7 +286,7 @@ export function renderManifest() {
     const due = law.addDays(today, e.days);
     const key = `${due.getFullYear()}-${due.getMonth()}`;
     if (key !== lastKey) {
-      if (lastMonthEl) lastMonthEl.querySelector("small").textContent = tr("month-count", { n: count });
+      if (lastMonthEl) lastMonthEl.querySelector("small").textContent = plural("month-count", count);
       lastKey = key; count = 0;
       lastMonthEl = document.createElement("div"); lastMonthEl.className = "month";
       lastMonthEl.innerHTML = `<span></span><div class="rule"></div><small></small>`;
@@ -296,7 +296,7 @@ export function renderManifest() {
     count++;
     corridor.appendChild(e.it ? rowFor(e.it) : suggestionRowFor(e.s));
   }
-  if (lastMonthEl) lastMonthEl.querySelector("small").textContent = tr("month-count", { n: count });
+  if (lastMonthEl) lastMonthEl.querySelector("small").textContent = plural("month-count", count);
   const last = entries[entries.length - 1];
   $("#horizon").textContent = last
     ? tr("horizon-past", { month: law.monthName(law.addDays(today, last.days)) })
@@ -388,7 +388,7 @@ export function openRow(id, scroll = false) {
   view.appendChild(kvRow(tr("label-period"), law.every(it.recurrenceMonths)));
   view.appendChild(kvRow(tr("label-cost"), law.money(it.costMinor, it.costIsEstimate)));
   if (it.provider) view.appendChild(kvRow(tr("label-provider"), it.provider));
-  if (it.reminderDays?.length) view.appendChild(kvRow(tr("label-reminders"), dotted(it.reminderDays.map((d) => tr("reminder-before", { n: d })))));
+  if (it.reminderDays?.length) view.appendChild(kvRow(tr("label-reminders"), dotted(it.reminderDays.map((d) => plural("reminder-before", d)))));
   if (it.documents?.length) {
     const heading = document.createElement("h4");
     heading.textContent = tr("label-documents");
@@ -532,7 +532,7 @@ export function renderInbox() {
   const orb = $("#inbox-orb");
   orb.classList.toggle("waiting", inbox.review.length > 0);
   orb.querySelector(".count").textContent = String(inbox.review.length);
-  orb.setAttribute("aria-label", tr("inbox-label", { n: inbox.review.length }));
+  orb.setAttribute("aria-label", plural("inbox-label", inbox.review.length));
   const host = $("#lanes");
   host.replaceChildren();
   const lane = (cls, title, items, render) => {

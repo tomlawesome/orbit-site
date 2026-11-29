@@ -16,7 +16,8 @@
  *   - every path to the site's files (src, href, data-href: assets/…, sw.js) one up, to the root's; a link to "./"
  *     stays this language's own landing. No <base>: it would turn every #link into a link to the root
  *   - the words the site's scripts write, as <script type="application/json" id="i18n"> (assets/js/lang.js reads it):
- *     every key of the catalogue no element of the page names, and every key a script names (tr() reads only this)
+ *     every key of the catalogue no element of the page names, and every key a script names (tr() and plural() read only
+ *     this; a plural key's value is its object of plural category to text, as the catalogue holds it)
  * and assets/i18n/en.js, the English catalogue as a module for lang.js (a JSON module would need a newer browser).
  *
  *   node tools/pages.mjs            writes de/index.html (each language's) and assets/i18n/en.js
@@ -94,9 +95,11 @@ export function build(indexHtml, catalogue, lang, en = JSON.parse(readFileSync(j
   const cat = catalogue || {};
   /* a key the catalogue lacks is pending translation (#159 D-F1, decision 12a): the page carries its English */
   const need = (key) => {
-    if (Object.hasOwn(cat, key)) return cat[key];
-    if (Object.hasOwn(en, key)) return en[key];
-    throw new Error(`${lang}.json has no "${key}", and nor has en.json`);
+    const v = Object.hasOwn(cat, key) ? cat[key] : Object.hasOwn(en, key) ? en[key] : undefined;
+    if (v === undefined) throw new Error(`${lang}.json has no "${key}", and nor has en.json`);
+    /* a count's wording (a plural entry, #179) is written by a script, which has the number; markup has none */
+    if (typeof v !== "string") throw new Error(`"${key}" is a plural entry: markup (data-i18n) cannot name it, a script writes it with plural()`);
+    return v;
   };
   let html = indexHtml;
   /* the root's auto-lang script, and its hash in the policy */
