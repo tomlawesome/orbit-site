@@ -65,3 +65,4 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## translate-flow T49c: "the message says the retry batch was not sent and nothing was spent"
 
 - 2026-11-29 · f8bf7807 · !199 pipeline 5902 lint job 71783 · round 1 had not ended within its 1.2 s deadline, so the run stopped with the plain time-out message instead; passed when re-run on the same code (job 71857)
+- 2026-11-29 · 48e1cd92 · local node-tests.sh on a loaded host · the same cap message cut short; passed when the file was re-run alone on the same code
