@@ -319,8 +319,9 @@ export function easeLevels(gl) {
 /**
  * A map's sizes (largest first, each the next level of the texture: level i is floor(w0 / 2^i) wide) put on the GPU
  * smallest first. `first`: resolves with the texture once the smallest size is in and it may be drawn; `more()`: then
- * each larger size in turn, resolving once the last is in and its ease over (at once with `jump`; never rejecting: a size that fails leaves
- * the texture as sharp as it was, and says so)
+ * each larger size in turn, resolving once the last is in and its ease over (at once with `jump`; never rejecting: a size that fails, or whose
+ * bitmap is not exactly the size of the level it goes into (a build fault: refused, never resized), leaves the texture as
+ * sharp as it was, and says so with console.warn)
  * @param {WebGL2RenderingContext} gl
  * @param {Size[]} sizes
  * @param {SizedOptions} options
@@ -330,15 +331,20 @@ export function uploadSized(gl, sizes, { decode, tag = "", more: moreTag = tag, 
   const T = gl.TEXTURE_2D, s = sizes.length - 1, top = sizes[0];
   const levels = Math.floor(Math.log2(Math.max(top.w, top.h))) + 1;
   const alive = () => { if (gl.isContextLost()) throw new Error(`upload: ${name}: the context was lost`); };
-  /** @param {ImageBitmap} bm @param {Size} z */
-  const fits = (bm, z) => { if ((bm.width !== z.w || bm.height !== z.h) && say()) note(`upload: ${name}: ${bm.width}x${bm.height} where ${z.w}x${z.h} was expected (tools/map-sizes.py)`); };
+  /** @param {ImageBitmap} bm @param {Size} z @param {number} k */
+  const fits = (bm, z, k) => {
+    /* the level the GPU holds, not only the size the list declares: WebGL does not throw for a bitmap that is not its
+       level's size, it uploads nothing (too large) or fills a corner (too small); refused here, by the route a failed size takes */
+    const w = Math.max(1, top.w >> k), h = Math.max(1, top.h >> k);
+    if (bm.width !== w || bm.height !== h) throw new Error(`upload: ${name}: ${bm.width}x${bm.height} where ${w}x${h} was expected (level ${k}, listed as ${z.w}x${z.h}; tools/map-sizes.py)`);
+  };
   /** @type {WebGLTexture | null} */
   let t = null;
   /* (stopped before it is in: nothing put on the GPU, and null for the texture) */
   const first = decode(sizes[s].url).then((bm) => (gone() ? (bm.close?.(), null) : chore(() => {
     if (gone()) { bm.close?.(); return null; }
     try {
-      alive(); fits(bm, sizes[s]);
+      alive(); fits(bm, sizes[s], s);
       t = gl.createTexture(); gl.bindTexture(T, t);
       gl.texStorage2D(T, levels, gl.RGBA8, top.w, top.h);
       gl.texSubImage2D(T, s, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bm);
@@ -387,7 +393,7 @@ export function uploadSized(gl, sizes, { decode, tag = "", more: moreTag = tag, 
         const bm = await decode(sizes[k].url).catch(async () => { await new Promise((r) => setTimeout(r, RETRY)); return gone() ? null : decode(sizes[k].url); });
         if (!bm) return;
         if (gone()) { bm.close?.(); return; }
-        fits(bm, sizes[k]);
+        try { fits(bm, sizes[k], k); } catch (e) { bm.close?.(); throw e; }
         const level = k;
         /* (stopped part-way: the texture is someone else's to give back, never bound again here) */
         const bind = () => { if (gone()) throw new Error(`upload: ${name}: stopped`); gl.bindTexture(T, tx); };
