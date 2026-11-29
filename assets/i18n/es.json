@@ -221,8 +221,10 @@
   "docs-none-in": "Nada en {group} menciona eso. Prueba con otra palabra, {everywhere} o {ask}.",
   "docs-look-everywhere": "busca en todas partes",
   "docs-ask": "pregunta en el repositorio",
-  "docs-answer": "{n} respuesta",
-  "docs-answers": "{n} respuestas",
+  "docs-answers": {
+    "one": "{n} respuesta",
+    "other": "{n} respuestas"
+  },
   "docs-answers-in": "{answers} en {group}",
   "docs-everywhere": "en todas partes",
   "docs-set-from": "compuesto a partir de {source}",
@@ -255,16 +257,24 @@
   "decide": "Decidir",
   "tap-again-to-add": "toca de nuevo para añadir",
   "tap-again-to-dismiss": "toca de nuevo para descartar",
-  "inbox-label": "Bandeja de entrada — {n} en espera",
+  "inbox-label": {
+    "one": "Bandeja de entrada — {n} en espera",
+    "other": "Bandeja de entrada — {n} en espera"
+  },
   "found-in-document": "Encontrado en 1 documento reenviado · se renueva {date} · {cost}",
   "sun-label": "{name}, este hogar",
   "fly-to": "Volar a {name}",
   "body-label": "{title}, {when}",
   "callout-suggestion": "sugerido · se renueva {when} · {cost}",
-  "callout-document": "{n} documento",
-  "callout-documents": "{n} documentos",
+  "callout-documents": {
+    "one": "{n} documento",
+    "other": "{n} documentos"
+  },
   "today-line": "HOY · {weekday} {date}",
-  "month-count": "{n} en aproximación",
+  "month-count": {
+    "one": "{n} en aproximación",
+    "other": "{n} en aproximación"
+  },
   "horizon-past": "— más allá del horizonte: nada programado después de {month} —",
   "horizon-empty": "— todavía no hay nada en órbita —",
   "repeat-none": "una sola vez",
@@ -289,7 +299,10 @@
   "kind-inspection": "inspección",
   "kind-renewal": "renovación",
   "kind-expiry": "caducidad",
-  "reminder-before": "{n} d antes",
+  "reminder-before": {
+    "one": "{n} d antes",
+    "other": "{n} d antes"
+  },
   "value-today": "hoy",
   "value-snoozed": "una semana, desde el último recordatorio",
   "button-complete": "completar",

@@ -221,8 +221,9 @@
   "docs-none-in": "{group}にはそれに関する記述がありません。別の言葉をお試しいただくか、{everywhere}か、{ask}こともできます。",
   "docs-look-everywhere": "全体を検索する",
   "docs-ask": "リポジトリで質問する",
-  "docs-answer": "{n} 件の回答",
-  "docs-answers": "{n} 件の回答",
+  "docs-answers": {
+    "other": "{n} 件の回答"
+  },
   "docs-answers-in": "{group}内に{answers}",
   "docs-everywhere": "すべて",
   "docs-set-from": "{source} をもとに作成",
@@ -255,16 +256,21 @@
   "decide": "判断する",
   "tap-again-to-add": "もう一度タップして追加",
   "tap-again-to-dismiss": "もう一度タップして却下",
-  "inbox-label": "受信箱 — {n} 件が待機中",
+  "inbox-label": {
+    "other": "受信箱 — {n} 件が待機中"
+  },
   "found-in-document": "転送されたドキュメント 1 件から検出 · {date} に更新 · {cost}",
   "sun-label": "{name}、この世帯",
   "fly-to": "{name} へ移動",
   "body-label": "{title}、{when}",
   "callout-suggestion": "提案 · {when} に更新 · {cost}",
-  "callout-document": "ドキュメント {n} 件",
-  "callout-documents": "ドキュメント {n} 件",
+  "callout-documents": {
+    "other": "ドキュメント {n} 件"
+  },
   "today-line": "今日 · {date}（{weekday}）",
-  "month-count": "{n} 件が接近中",
+  "month-count": {
+    "other": "{n} 件が接近中"
+  },
   "horizon-past": "— 地平線の向こう：{month} 以降の予定はありません —",
   "horizon-empty": "— まだ軌道上には何もありません —",
   "repeat-none": "1 回のみ",
@@ -289,7 +295,9 @@
   "kind-inspection": "点検",
   "kind-renewal": "更新",
   "kind-expiry": "有効期限",
-  "reminder-before": "{n} 日前",
+  "reminder-before": {
+    "other": "{n} 日前"
+  },
   "value-today": "今日",
   "value-snoozed": "最後のリマインダーから 1 週間",
   "button-complete": "完了にする",

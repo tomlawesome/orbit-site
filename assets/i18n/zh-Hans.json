@@ -221,8 +221,9 @@
   "docs-none-in": "{group}里没有提到这个。换个词试试，{everywhere}，或者{ask}。",
   "docs-look-everywhere": "全部搜一遍",
   "docs-ask": "去代码仓库提问",
-  "docs-answer": "{n} 个答案",
-  "docs-answers": "{n} 个答案",
+  "docs-answers": {
+    "other": "{n} 个答案"
+  },
   "docs-answers-in": "{group}：{answers}",
   "docs-everywhere": "全部",
   "docs-set-from": "取自 {source}",
@@ -255,16 +256,21 @@
   "decide": "决定",
   "tap-again-to-add": "再点一下即可添加",
   "tap-again-to-dismiss": "再点一下即可忽略",
-  "inbox-label": "收件箱 — {n} 项待处理",
+  "inbox-label": {
+    "other": "收件箱 — {n} 项待处理"
+  },
   "found-in-document": "来自 1 份转发的文档 · {date} 续期 · {cost}",
   "sun-label": "{name}，这个家庭",
   "fly-to": "飞往 {name}",
   "body-label": "{title}，{when}",
   "callout-suggestion": "建议 · {when} 续期 · {cost}",
-  "callout-document": "{n} 份文档",
-  "callout-documents": "{n} 份文档",
+  "callout-documents": {
+    "other": "{n} 份文档"
+  },
   "today-line": "今天 · {date} {weekday}",
-  "month-count": "{n} 项临近",
+  "month-count": {
+    "other": "{n} 项临近"
+  },
   "horizon-past": "— 地平线之外：{month} 之后没有任何安排 —",
   "horizon-empty": "— 轨道上还什么都没有 —",
   "repeat-none": "一次性",
@@ -289,7 +295,9 @@
   "kind-inspection": "检查",
   "kind-renewal": "续期",
   "kind-expiry": "到期",
-  "reminder-before": "提前 {n} 天",
+  "reminder-before": {
+    "other": "提前 {n} 天"
+  },
   "value-today": "今天",
   "value-snoozed": "一周，从上次提醒起算",
   "button-complete": "完成",
