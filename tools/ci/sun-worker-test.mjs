@@ -414,7 +414,9 @@ for (const [how, label] of [["s6-error", "replies { error }"], ["s6-fail", "fire
   }
   check("S11 nothing in assets/door/ imports from outside the folder", outside.length === 0, J(outside));
   const settings = read(doorFile("settings.js")), readme = read(doorFile("README.md")), main = read(fileURLToPath(SITE));
-  check("S11 settings.js names sunWorker in its header and its typedef", (settings.match(/\bsunWorker\b/g) || []).length >= 2, `${(settings.match(/\bsunWorker\b/g) || []).length} mention(s)`);
+  const headerEnd = settings.indexOf("*/"), header = settings.slice(0, headerEnd + 2);
+  const inHeader = /^ \*\s+sunWorker\s+\(\) =>/m.test(header), inTypedef = /@property\s+\{[^\n]*\}\s+\[sunWorker\]/.test(settings.slice(headerEnd));
+  check("S11 settings.js names sunWorker in its header (its row) and its typedef (a @property)", headerEnd > 0 && inHeader && inTypedef, `header row ${inHeader}, typedef property ${inTypedef}`);
   check("S11 the folder reads the host's sunWorker (settings.sunWorker) in a module other than settings.js", files.some((n) => n !== "settings.js" && /settings\.sunWorker|\bsunWorker\b/.test(strip(read(doorFile(n))))), "none does");
   const row = readme.split("\n").find((l) => l.startsWith("| `sunWorker")) || "";
   check("S11 the README's settings table has a sunWorker row: the site's factory for sun-worker.js, Orbit's column \"none yet\"", /sun-worker\.js/.test(row) && /none yet/.test(row), row.slice(0, 160) || "no row");
