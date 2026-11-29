@@ -630,7 +630,7 @@ export function fakeWorkers(auto = {}) {
       /* (a proving warm is where the worker judges its world: `verdict { fit, ms, skipped }` comes before `warmed`, ADR-0002 6.12;
          set host.auto.verdict to say one, nothing is said by default) */
       if (msg.type === "warm" && msg.prove !== false && a.verdict) setTimeout(() => this.say({ type: "verdict", ...a.verdict }), 0);
-      if (msg.type === "warm" && a.warmed) setTimeout(() => this.say({ type: "warmed", id: msg.id, ok: true }), 0);
+      if (msg.type === "warm" && a.warmed) setTimeout(() => this.say({ type: "warmed", id: msg.id }), 0);
       if (msg.type === "start" && a.frame) setTimeout(() => this.say({ type: "frame", seq: msg.seq, world: true }), 0);
     }
     terminate() { this.terminated++; }
