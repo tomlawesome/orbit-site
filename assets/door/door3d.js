@@ -250,7 +250,7 @@ export function liveDoor(world) {
   const load = (key) => {
     const sizes = sizesFor(key);
     if (!sizes) return loadWhole(key);
-    const up = uploadSized(gl, sizes, { decode: (url) => fetchBitmap(url, { colorSpaceConversion: "none", premultiplyAlpha: "none" }), tag: "door", name: `door ${key}`, setup: wrapOf(key), after: sharper, gone: () => dead });
+    const up = uploadSized(gl, sizes, { decode: (url) => fetchBitmap(url, { colorSpaceConversion: "none", premultiplyAlpha: "none" }), tag: "door", name: `door ${key}`, jump: true, setup: wrapOf(key), after: sharper, gone: () => dead });
     return up.first.then((t) => {
       if (dead || !t) { if (t) gl.deleteTexture(t); return; }
       maps[key] = t; dims[key] = [sizes[0].w, sizes[0].h];

@@ -560,7 +560,7 @@ changed (additive interface change, 2026-11, #151).
 | `fitness.js` | The GPU gate (`gpu()`), the fitness budget and `frameCost`, the back-to-back judgement tests import (the flight world's own verdict is `voyage.js` `quietFitness`), the software renderers refused |
 | `busy.js` | What the GPU is busy with, for the fitness test's quiet frames (`watch`, the ledger, what workers tell the page) |
 | `capability.js` | The probe for the live door (`?door3d`), and the level it gives |
-| `chores.js`, `upload.js` | The background work a piece at a time; pictures put on the GPU in bands, a flight map's ready-made sizes smallest first (`uploadSized`, eased in by `easeLevels`) |
+| `chores.js`, `upload.js` | The background work a piece at a time; pictures put on the GPU in bands, a flight map's ready-made sizes smallest first (`uploadSized`: the flight's eased in by `easeLevels`, the live door's put in at once, `jump`; a size not exactly its level's is refused with a warning) |
 | `page.js` | The page as the flight's modules see it (size, frames, visibility, pictures, the console): every touch of the page by `engine.js`, `voyage.js`, `chores.js` and `fitness.js` goes through it (ADR-0004 6a.2); in the worker, `draw-worker.js` answers for it (`setPage`) |
 | `remote-flight.js` | The flight drawn in a worker, as the page sees it: the engine's surface, the messages, the fallback |
 | `draw-worker.js` | The worker's entry (the host's `drawWorker` runs it): the handshake, the engine on the handed-over canvases |
