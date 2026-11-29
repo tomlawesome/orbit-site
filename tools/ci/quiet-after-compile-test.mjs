@@ -20,6 +20,7 @@
  *
  * No browser; each case runs in a fresh Node process against the stub page of door-stub.mjs, on its virtual clock.
  */
+import { readFileSync } from "node:fs";
 import { INDEX, installPage, installClock, childMain, runCase, check, finish } from "./door-stub.mjs";
 
 const BUSY = "../../assets/door/busy.js";
@@ -126,5 +127,12 @@ for (const kind of ["worker", "page", "upload"]) {
   const r = run(`r3_${kind}`);
   chk(`R3 (${kind}) work ends, frames stay at 60 ms past the window: "off", said within 8000 + ${WINDOW} + 1000 ms of its end`, r,
     (r) => [/flight world: off/.test(r.verdict || "") && r.endedAt >= 0 && r.at <= r.endedAt + 8000 + WINDOW + 1000, `verdict ${show(r.verdict)} at ${r.at} ms, work ended ${r.endedAt}`]);
+}
+{
+  /* #162: busy.js cannot import COMPILE_WAIT (chores.js -> fitness.js -> busy.js would be a cycle), so its SPAN_CAP restates
+     it; the two figures are read from the sources and must be equal */
+  const num = (file, name) => { const m = new RegExp(`export const ${name} = (\\d+);`).exec(readFileSync(new URL(file, import.meta.url), "utf8")); return m ? Number(m[1]) : null; };
+  const cap = num(BUSY, "SPAN_CAP"), wait = num("../../assets/door/chores.js", "COMPILE_WAIT");
+  check("busy.js SPAN_CAP equals chores.js COMPILE_WAIT (#162)", cap !== null && cap === wait, `SPAN_CAP ${cap}, COMPILE_WAIT ${wait}`);
 }
 finish();
