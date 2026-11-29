@@ -61,3 +61,7 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
 - 2026-11-25 · 0e80520f · local `sh tools/ci/node-tests.sh` on a loaded host (load about 49) · flight-2 done 894 ms after the held chore, the others within 136 ms; passed when re-run on the same code
+
+## translate-flow T49c: "the message says the retry batch was not sent and nothing was spent"
+
+- 2026-11-29 · f8bf7807 · !199 pipeline 5902 lint job 71783 · round 1 had not ended within its 1.2 s deadline, so the run stopped with the plain time-out message instead; passed when re-run on the same code (job 71857)
