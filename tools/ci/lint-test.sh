@@ -3004,6 +3004,12 @@ if git -C "$root" cat-file -e e283e71534d7ec5bbc8fcad8ad44317321d89c47 2>/dev/nu
 else
   echo "ok   (gal5) Gaia's blob is not in this clone: not run"
 fi
+if git -C "$root" cat-file -e 5a10103ca37f94141a4b02e9e11bd2c5645097f1 2>/dev/null; then
+  git -C "$root" cat-file blob 5a10103ca37f94141a4b02e9e11bd2c5645097f1 > assets/img/install/galaxy.webp
+  galaxy_case "(gal5b) Gaia's other picture under the shipped name" 1 "Gaia's picture"
+else
+  echo "ok   (gal5b) Gaia's second blob is not in this clone: not run"
+fi
 printf 'other bytes, a space in the name' > "assets/img/docs/my galaxy.webp"
 galaxy_case "(gal6) a galaxy*.webp with other bytes and a space in its name" 1 'assets/img/docs/my galaxy.webp'
 printf 'other bytes, a non-ASCII name' > "assets/img/docs/galáxia-galaxy.webp"
