@@ -1573,8 +1573,9 @@ export function createVoyage(under, { restFor }) {
   function warm({ prove = true } = {}) {
     /* the galaxy's stars on the GPU as soon as the world is made, apart from the maps: the docs' way in needs them and
        not the maps (6d.1), and `loading` still waits for them. Tagged for the docs and the galaxy, as the galaxy's own
-       chore is, so the docs' journey hurries it */
-    starsOn ??= made.then(() => chore(() => { if (gone || dead) return; try { remakeStars(); makeStars(); } catch { /* drawn without them */ } }, 60, ["docs", "galaxy"])).then(() => {}, () => {});
+       chore is, so the docs' journey hurries it, and for the flight, whose readiness waits on `loading`: without it the
+       flight's hurry left them held for the whole opening (#181) */
+    starsOn ??= made.then(() => chore(() => { if (gone || dead) return; try { remakeStars(); makeStars(); } catch { /* drawn without them */ } }, 60, ["docs", "galaxy", "flight"])).then(() => {}, () => {});
     /* a map that failed (a dropped download; fetchOnce forgets a failed fetch) is asked for once more, by the next warm
        once the first round is in; whatever then lands is used from the next frame, and the cities' glow made if it was
        waiting for it */
