@@ -53,12 +53,19 @@ export const site = (path) => UP + path;
 let PAGE = {};
 try { const j = doc?.getElementById("i18n"); if (j) PAGE = JSON.parse(j.textContent || "{}"); } catch { PAGE = {}; }
 
-/* a key's words from a catalogue, its English when the catalogue lacks it, with each {name} filled from vars */
+/* a plural entry (#179): a count's wording, one text per CLDR plural category (zero, one, two, few, many, other) */
+const isPlural = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+/* a plural entry as text without a number: its other form, or failing that its first */
+const anyForm = (v) => String(typeof v.other === "string" ? v.other : Object.values(v).find((x) => typeof x === "string") ?? "");
+/* each {name} of a text filled from vars. On a right-to-left page a value put into a sentence is isolated (FSI ... PDI), so
+   its own direction and its punctuation never reorder the words about it (#173) */
+const fill = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, n) => (Object.hasOwn(vars, n) ? isolate(vars[n]) : m)) : String(s));
+
+/* a key's words from a catalogue, its English when the catalogue lacks it, with each {name} filled from vars. A plural key
+   (tn, below, is the way to write a count) gives its other form here, never "[object Object]" */
 export function t(cat, key, vars) {
   const s = cat && Object.hasOwn(cat, key) ? cat[key] : Object.hasOwn(EN, key) ? EN[key] : key;
-  /* on a right-to-left page a value put into a sentence is isolated (FSI ... PDI), so its own direction and its punctuation
-     never reorder the words about it (#173) */
-  return vars ? String(s).replace(/\{(\w+)\}/g, (m, n) => (Object.hasOwn(vars, n) ? isolate(vars[n]) : m)) : String(s);
+  return fill(isPlural(s) ? anyForm(s) : s, vars);
 }
 /* a piece of a line that the page's code joins itself ("T−16d · 14 December 2026") is isolated the same way on a right-to-left
    page, so each piece keeps its own order; on every other page it is the same text */
@@ -77,6 +84,28 @@ const tagOf = () => doc?.documentElement.lang || "en-GB";
 function intl(Kind, options) {
   try { return new Kind(tagOf(), options); } catch { return new Kind("en", options); }
 }
+
+/* a count's words (#179), from a catalogue written in `lang`: the entry's form for the category Intl.PluralRules gives n (one,
+   few, ... in Arabic; one and other in English), its other form when the entry lacks that category or the browser cannot say,
+   with {n} and every other {name} of vars filled. The entry is English's when the catalogue lacks the key or holds English's
+   own forms (a key kept in English), and then English's rules choose, not lang's. A string key behaves as t */
+const rulesFor = new Map();
+function categoryOf(lang, n) {
+  try {
+    if (!rulesFor.has(lang)) rulesFor.set(lang, new Intl.PluralRules(lang));
+    return rulesFor.get(lang).select(n);
+  } catch { return "other"; }
+}
+export function tn(cat, lang, key, n, vars) {
+  const english = Object.hasOwn(EN, key) ? EN[key] : key;
+  let entry = cat && Object.hasOwn(cat, key) ? cat[key] : english, rules = lang;
+  if (entry === english || (isPlural(entry) && isPlural(english) && JSON.stringify(entry) === JSON.stringify(english))) { entry = english; rules = "en"; }
+  const form = isPlural(entry) ? entry[categoryOf(rules, n)] : null;
+  const text = isPlural(entry) ? (typeof form === "string" ? form : anyForm(entry)) : entry;
+  return fill(text, { ...vars, n: String(n) });
+}
+/* the same, for this page: its catalogue and its language */
+export const plural = (key, n, vars) => tn(PAGE, tagOf(), key, n, vars);
 
 /* a number of days from now, or minutes ago, in the page's language (#176): Intl.RelativeTimeFormat, in its long style or
    with { style: "narrow" } */
