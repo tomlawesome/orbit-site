@@ -92,7 +92,9 @@ export function englishCatalogue(n = 130) {
 }
 /* a catalogue as the job would write it, and the state beside it */
 export const translateCatalogue = (en) => Object.fromEntries(Object.entries(en).map(([k, v]) => [k, swap(v)]));
-export const stateFor = (en, kept = []) => ({ catalogue: Object.fromEntries(Object.keys(en).map((k) => [k, hash16(en[k])])), kept });
+/* a value as the job fingerprints it: text itself; a plural entry (#179) its [category, text] pairs in CLDR order */
+const fingerprint = (v) => (v && typeof v === "object" ? JSON.stringify(["zero", "one", "two", "few", "many", "other"].filter((c) => Object.hasOwn(v, c)).map((c) => [c, v[c]])) : v);
+export const stateFor = (en, kept = []) => ({ catalogue: Object.fromEntries(Object.keys(en).map((k) => [k, hash16(fingerprint(en[k]))])), kept });
 
 const put = (dir, p, v) => { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), typeof v === "string" ? v : JSON.stringify(v)); };
 
