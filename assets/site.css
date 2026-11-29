@@ -382,7 +382,7 @@ body.withdrawing .pad .ai-notice{animation:chromeout .45s ease both}
 [data-theme=retrograde] .dial .now-month,[data-theme=retrograde] .dial [style*="--accent"]{filter:drop-shadow(0 0 2.5px var(--bloom))}
 /* POL-6: the chart callout — legible, quadrant-aware */
 .chart-callout{position:fixed;z-index:8;pointer-events:none;opacity:0;transition:opacity .12s;background:var(--panel-raised);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-  border:1px solid var(--line);border-radius:10px;padding:9px 13px;font:13.5px var(--ui);color:var(--ink);white-space:nowrap}
+  border:1px solid var(--line);border-radius:10px;padding:9px 13px;font:13.5px var(--ui);color:var(--ink);max-width:calc(100vw - 16px);box-sizing:border-box;overflow-wrap:anywhere}
 .chart-callout.show{opacity:1}
 .chart-callout .line{position:absolute;top:50%;width:26px;height:1px;background:var(--accent);opacity:.85}
 .chart-callout.side-right .line{left:-27px}

@@ -25,9 +25,10 @@
  *   K1-K9 (#173 Arabic, right to left): corners, the docs reader, the drawers, the dial and transport, letter-spacing and
  *       small print, <bdi> around inserted values, the stale line's English link; each against the root as the control
  *   L1-L3 (#175) language pages at 390x844: the info pad's notice inside the screen and unclipped, ar's English-only credit
- *       line reading left to right, the install headline inside the screen
+ *       line reading left to right, the install headline inside the screen (L4, ar's docs "Install" chip, waits for #180's run)
  *   M1-M2 (#176) the inbox drawer and the account drawer's THEME label come from the catalogue: on de/ each shows the words of
  *       the catalogue's key for it (found by its English words), whatever de.json says; the root shows the English
+ *   M9 (#176, after the translation run) on de/, ja/ and ar/ the inbox and account drawers show no English chrome
  *   M3-M7 (#176 remainder) on the home page of en, de and ja: the inbox button's aria-label is the catalogue's "Inbox — {n} waiting" and
  *       follows the number when a receipt is dismissed; the suggestion row's line is the catalogue's "Found in 1 forwarded document
  *       · renews {date} · {cost}" with a date and a cost; the receipt's "renews" and "burns up" values are Intl.RelativeTimeFormat's
@@ -229,7 +230,7 @@ try {
      page "readme" is translated (its second section kept in English, its hash not the English's: the stale banner says
      so, J9); every other page has no German file (404: the whole English page is read, and the untranslated line shown). With fresh, every
      section's hash matches the English and none is kept: spec 3 shows the stale banner when "any [hash] differs from
-     source.sections, or source.kept is non-empty", so only such a page can show none (J9b). Since #145 the hash is each section's own first field, en (source is {generated, kept}). The German page is known
+     source.sections, or source.kept is non-empty", so only such a page can show none (J9b). Since #145 the hash is each section's own first field, en (source is {generated, kept}, and attempts while a kept section is retried, #180). The German page is known
      to be shown by its title in the reader's heading: the reader sets a page's title and its sections' html, never the
      first ("top") section's title, so the fake's "Orbit auf Deutsch" is in no element. */
   const h16 = (x) => createHash("sha256").update(x, "utf8").digest("hex").slice(0, 16);
@@ -673,6 +674,7 @@ try {
     check("L2a ar/: #installpad p.made has computed direction ltr", m.dir === "ltr", m.dir);
     check("L2b ar/: its full stop is drawn after the last word (right of the first letter), reading as in English", m.stopChar === "." && m.stop > m.first, JSON.stringify(m));
   });
+
   /* ---- #176: the inbox drawer's and the account drawer's words are the catalogue's ---- */
   const EN176 = JSON.parse(readFileSync(join(ROOT, "assets/i18n/en.json"), "utf8"));
   const cat176 = (lang) => { try { return JSON.parse(readFileSync(join(ROOT, `assets/i18n/${lang}.json`), "utf8")); } catch { return {}; } };
@@ -786,6 +788,16 @@ try {
       check("M7b the cost and provider readings and the receipt's title are the same on en and de", !!a.vals[1] && !!a.vals[2] && !!a.title && a.vals[1] === b.vals[1] && a.vals[2] === b.vals[2] && a.title === b.title, JSON.stringify({ en: [a.vals[1], a.vals[2], a.title], de: [b.vals[1], b.vals[2], b.title] }));
     }
   }
+  /* M9: only after the owner's translation run (tools/ci/translate.mjs) has filled the new keys */
+  for (const path of ["de/", "ja/", "ar/"]) {
+    await run(`M9 ${path} drawers`, { context: { locale: "en-US", viewport: { width: 1280, height: 800 } }, stored: path.slice(0, -1) }, async (page) => {
+      const { theme, inbox } = await drawers176(page, path);
+      const english = ["Filed", "For your review", "Still reading", "Failed to process", "renews", "cost", "provider", "burns up", "sure", "unsure", "Add to orbit", "Dismiss", "Theme"].map((w) => w.toLowerCase());
+      const shown = [["THEME", theme], ...Object.entries(inbox.lanes), ...inbox.labels.map((x) => ["label", x]), ...inbox.sure.map((x) => ["sure", x]), ["yes", inbox.yes], ["no", inbox.no]];
+      const still = shown.filter(([, t]) => t === null || english.includes(String(t).toLowerCase())).map(([n, t]) => `${n}: ${JSON.stringify(t)}`);
+      check(`M9 ${path}: the inbox and account drawers show no English chrome`, !still.length && inbox.labels.length === 4 && inbox.sure.length === 3, still.join("; ") || JSON.stringify(shown));
+    });
+  }
   /* ---- N (#177): the demo's page words follow the page's language ----
      The home page's demo (dial, list, item drawer, search box, inbox) is read from the DOM after the page has drawn it, with
      class and id selectors only. The sample's dates are the real day's, so every English string expected below is written out
@@ -891,8 +903,8 @@ try {
     { id: "i-smoke", title: "Smoke alarm batteries", section: "Devices", days: 122, cost: 12, rec: 6, kind: "service", prov: null, rem: [7], docs: [] },
     { id: "i-svc", title: "Car full service", section: "Vehicles", days: 161, cost: 300, rec: 12, kind: "service", prov: null, rem: [21], docs: [["service-invoice-2026.pdf", "added 12 Jun · 240 KB"], ["service-checklist.pdf", "added 12 Jun · 88 KB"]] },
   ];
-  const KEPT177 = ["Warm & Co.", "Harbour Mutual", "KB", "free mot-reminder.pdf", "policy-schedule.pdf", "MOT certificate 2025", "Service history", "service-invoice-2026.pdf", "service-checklist.pdf", "Car MOT — Volvo V60",
-    "Home insurance renewal", "Gutter clearing", "Boiler service", "Chimney sweep", "Smoke alarm batteries", "Car full service", "Willow House", "Seaside cottage", "The narrowboat", "Gran's flat", "Mum & Dad's", "Probe "];
+  const KEPT177 = ["PDF", "Documents", "Warm & Co.", "Harbour Mutual", "KB", "free mot-reminder.pdf", "policy-schedule.pdf", "MOT certificate 2025", "Service history", "service-invoice-2026.pdf", "service-checklist.pdf", "Car MOT — Volvo V60",
+    "Home insurance renewal", "Gutter clearing", "Boiler service", "Chimney sweep", "Smoke alarm batteries", "Car full service", "Willow House", "Seaside cottage", "The narrowboat", "Gran's flat", "Mum & Dad's", "Probe ", "Orbit"];
   /* explicit English tables: what the page wrote before #177 (the browser's en-GB says "Sept" for September; the page says "Sep") */
   const MON177 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const LONG177 = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1203,6 +1215,69 @@ try {
       cmp177(bad, "the household's name and the other households' hits", [S.dial.name, S.dial.chips], ["Willow House", ["Seaside cottage", "The narrowboat", "Gran's flat", "Mum & Dad's"]]);
       if (!S.inbox0.lanes[1].receipts[0].small.includes("policy-schedule.pdf · 312 KB") || !S.inbox0.lanes[0].receipts[0].small.includes("free mot-reminder.pdf")) bad.push("a file name or size in the inbox is not as written");
       verdict177(`N4j ${lang}: the T− countdowns, titles, providers, file names, sizes and household names are kept as written`, bad, "kept");
+    });
+  }
+
+  /* P (#178): the dial's callout stays inside the window on every built language, at a phone and a desktop width */
+  /* measured once the callout's own animations have finished (no fixed wait: CI's runners vary in speed) */
+  const calloutBoxes178 = (id) => new Promise((ok) => {
+    const link = document.querySelector(`#dial .body-link[data-id="${id}"]`);
+    link.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: true }));
+    const settled = (f) => requestAnimationFrame(() => Promise.all(document.querySelector("#body-callout").getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then(() => requestAnimationFrame(f)));
+    settled(() => {
+      const c = document.querySelector("#body-callout"), W = document.documentElement.clientWidth, r = c.getBoundingClientRect();
+      const out = { id, W, shown: c.classList.contains("show") && r.width > 0, text: c.innerText, box: [r.left, r.right, r.width], lines: [], clipped: [] };
+      const rg = document.createRange();
+      const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        rg.selectNodeContents(n);
+        for (const q of rg.getClientRects()) if (q.width) out.lines.push([n.textContent.trim().slice(0, 40), q.left, q.right]);
+      }
+      for (const e of [c, ...c.querySelectorAll("*")]) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.clipped.push([e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : ""), e.scrollWidth, e.clientWidth]);
+      }
+      link.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: true }));
+      ok(out);
+    });
+  });
+  const dialIds178 = (page) => page.evaluate(() => [...document.querySelectorAll("#dial .body-link")].map((a) => a.dataset.id));
+  const P_SIZES = [["en", "", 390, 844], ["de", "de/", 390, 844], ["ja", "ja/", 390, 844], ["ar", "ar/", 390, 844], ["en", "", 1280, 800], ["de", "de/", 1280, 800]];
+  const EN178 = {
+    390: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+    1280: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+  };
+  for (const [lang, path, width, height] of P_SIZES) {
+    await run(`P ${lang} ${width}`, { context: { locale: "en-US", viewport: { width, height }, serviceWorkers: "block" }, stored: lang }, async (page) => {
+      await enterHome(page, path);
+      await page.locator("#corridor .item").first().waitFor({ state: "attached", timeout: 15000 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator("#dial").scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const ids = await dialIds178(page);
+      const seen = {}, bad = [];
+      for (const id of ids) {
+        const r = seen[id] = await page.evaluate(calloutBoxes178, id);
+        if (!r.shown) { bad.push(`${id}: callout not shown`); continue; }
+        if (r.box[0] < -1 || r.box[1] > r.W + 1) bad.push(`${id}: the box runs x ${Math.round(r.box[0])} to ${Math.round(r.box[1])} on a ${r.W}-wide window`);
+        for (const [t, l, rt] of r.lines) if (l < -1 || rt > r.W + 1) bad.push(`${id}: line ${JSON.stringify(t)} runs x ${Math.round(l)} to ${Math.round(rt)} on a ${r.W}-wide window`);
+        for (const [t, l, rt] of r.lines) if (l < r.box[0] - 1 || rt > r.box[1] + 1) bad.push(`${id}: line ${JSON.stringify(t)} (x ${Math.round(l)} to ${Math.round(rt)}) leaves its box (${Math.round(r.box[0])} to ${Math.round(r.box[1])})`);
+        for (const [e, sw, cw] of r.clipped) bad.push(`${id}: ${e} is cut off (scrollWidth ${sw} over clientWidth ${cw})`);
+        await page.waitForTimeout(100);
+      }
+      if (!ids.includes("r-insurance")) bad.push("the dial has no r-insurance body (the suggestion)");
+      check(`P1 ${lang} at ${width}: the dial's callout stays inside the window and its own box, for ${ids.length} bodies`, !bad.length, bad.length ? bad.slice(0, 3).join("; ") + (bad.length > 3 ? ` (+${bad.length - 3} more)` : "") : `${ids.length} callouts, widest ${Math.round(Math.max(...Object.values(seen).map((r) => r.box[2])))}px`);
+      if (lang === "en") {
+        const b2 = [];
+        for (const [id, [text, w]] of Object.entries(EN178[width])) {
+          const r = seen[id];
+          if (!r) { b2.push(`${id}: not read`); continue; }
+          if (r.text !== text) b2.push(`${id}: text ${JSON.stringify(r.text)}, want ${JSON.stringify(text)}`);
+          if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+        }
+        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before`, !b2.length, b2.length ? b2.join("; ") : "same text, same width");
+      }
     });
   }
 } catch (e) {
