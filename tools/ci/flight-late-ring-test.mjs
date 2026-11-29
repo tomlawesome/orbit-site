@@ -150,7 +150,8 @@ const spyGo = () => { const s = { n: 0, go() { s.n++; } }; return s; };
 
 /* ── main.js calls them (a source check: main.js cannot be imported) ────────────────────────────────────────── */
 {
-  const src = readFileSync(new URL("../../assets/js/main.js", import.meta.url), "utf8");
+  // comments dropped first, so a commented-out import or call does not count (a "//" after ":" is a URL, kept)
+  const src = readFileSync(new URL("../../assets/js/main.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
   const imports = (name, from) => new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*"${from}"`).test(src);
   check("L15/L16 main.js imports flightLate and giveWord from ring.js and calls both", imports("flightLate", "./ring.js") && imports("giveWord", "./ring.js") && /\bflightLate\s*\(/.test(src) && /\bgiveWord\s*\(/.test(src),
     `flightLate imported ${imports("flightLate", "./ring.js")}, called ${/\bflightLate\s*\(/.test(src)}; giveWord imported ${imports("giveWord", "./ring.js")}, called ${/\bgiveWord\s*\(/.test(src)}`);
