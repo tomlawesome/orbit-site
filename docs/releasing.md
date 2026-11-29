@@ -49,7 +49,9 @@ Copy `docs/releases/TEMPLATE.md`, fill in one line per step and commit it on the
 carries the release, before that batch merges into `dev`. Commit it with
 `git commit --trailer "Signed-off-by: <your name>"`, and use the same name on the record's
 `Signed-off-by:` line. The job checks that the record is the only new one, names this
-guide's current blob id, has one line per step in order, and is signed as described.
+guide's current blob id, has one line per step in order, and carries a sign-off as described.
+The sign-off records who followed the steps; it is not proof of identity. The owner's approval on the
+merge request is what authorises the release.
 
 ## Step 5: run the check on dev's tip
 

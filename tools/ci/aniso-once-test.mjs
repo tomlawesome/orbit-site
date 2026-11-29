@@ -22,6 +22,7 @@ import { INDEX, installClock, bootInstallPage, settled, infoWorld, installPage, 
 const WORLD = "../../assets/js/world.js";
 const TEXTURE_MAX = 0x84fe, MAX_TEXTURE_MAX = 0x84ff;
 const MOON = { map: "http://localhost/map.webp", rings: "http://localhost/rings.png", moon: "http://localhost/moon.webp", small: true };
+import { blobOf, unplace, installBitmaps } from "./map-sizes-lib.mjs";
 const BLOB = { ok: true, status: 200, blob: async () => ({ size: 1, type: "image/webp" }) };
 
 /* give the page's context the extension and a limit, and record what is asked of it (call before the world is made) */
@@ -67,7 +68,8 @@ async function install(limit, look) {
 
 /* the flight's world: the journey's warm-up, with every picture arriving */
 async function flight(limit) {
-  const page = installPage({ fetch: () => Promise.resolve(BLOB) });
+  const page = installPage({ fetch: (u) => Promise.resolve({ ...BLOB, blob: async () => ({ ...(await BLOB.blob()), ...blobOf(unplace(u)) }) }) });
+  installBitmaps();                                             /* a picture has the size its file has (upload.js refuses any other, #162) */
   const clock = installClock();
   const w = watch(page, limit);
   const door = await import(INDEX);

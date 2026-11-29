@@ -100,10 +100,10 @@ async function warm() {
   const before = w.of("warmed").length;
   w.send({ type: "warm", id: 7, kind: "warm", prove: false });
   await w.run(20000, () => w.of("warmed").some((m) => m.id === 7));
-  const first = w.of("warmed").map((m) => ({ id: m.id, ok: m.ok }));
+  const first = w.of("warmed").map((m) => ({ id: m.id }));
   w.send({ type: "warm", id: 8, kind: "warmDocs", prove: false });
   await w.run(20000, () => w.of("warmed").some((m) => m.id === 8));
-  return { before, first, all: w.of("warmed").map((m) => ({ id: m.id, ok: m.ok })), ...common(w) };
+  return { before, first, all: w.of("warmed").map((m) => ({ id: m.id })), keys: w.of("warmed").map((m) => Object.keys(m).sort()), ...common(w) };
 }
 
 async function pictures() {
@@ -138,7 +138,7 @@ async function size() {
   await w.bring({ flags: { fit: "skip" } });
   w.send({ type: "warm", id: 1, kind: "warm", prove: true });
   await w.run(60000, () => w.of("warmed").some((m) => m.id === 1));
-  const proved = w.of("warmed").some((m) => m.id === 1 && m.ok);
+  const proved = w.of("warmed").filter((m) => m.id === 1).length === 1;
   w.send({ type: "start", seq: 1, profile: w.wired });
   await w.run(300);
   const a = { warp: [w.warp.width, w.warp.height], gl: [w.warpgl.width, w.warpgl.height] };
@@ -157,7 +157,7 @@ async function judged() {
   w.send({ type: "warm", id: 1, kind: "warm", prove: true });
   await w.run(60000, () => w.of("warmed").some((m) => m.id === 1) && w.of("verdict").length > 0);
   await w.run(500);
-  return { warmed: w.of("warmed").some((m) => m.id === 1 && m.ok), verdicts: verdictsOf(w), ...common(w) };
+  return { warmed: w.of("warmed").filter((m) => m.id === 1).length === 1, verdicts: verdictsOf(w), ...common(w) };
 }
 
 async function abandon(after) {
@@ -368,7 +368,8 @@ const near = (x, y) => Math.abs(x - y) / y < 0.01;
   const r = run("warm");
   chk("D5 no `warmed` before any `warm`", r, (r) => [r.before === 0, `warmed posted: ${r.before}`]);
   chk("D5 `warm` is answered by `warmed` with its id", r, (r) => [r.first.length === 1 && r.first[0].id === 7, `warmed ${show(r.first)}`]);
-  chk("D5 `warm` of kind warmDocs is answered by `warmed` with its id, and no other is posted", r, (r) => [r.all.length === 2 && r.all[1].id === 8 && r.all.every((m) => m.ok === true), `warmed ${show(r.all)}`]);
+  chk("D5 `warm` of kind warmDocs is answered by `warmed` with its id, and no other is posted", r, (r) => [r.all.length === 2 && r.all[1].id === 8 && r.all.every((m) => m.id === 7 || m.id === 8), `warmed ${show(r.all)}`]);
+  chk("D5 (#162 ALL-F3) a `warmed` carries no `ok` field: its fields are `type` and `id` only", r, (r) => [r.keys.length === 2 && r.keys.every((k) => show(k) === show(["id", "type"])), `warmed fields ${show(r.keys)}`]);
 }
 {
   const r = run("pictures");
