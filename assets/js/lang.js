@@ -6,6 +6,8 @@
  * What the site's scripts write is looked up here: English from assets/i18n/en.js (tools/pages.mjs writes it from
  * en.json), the page's own language from the catalogue the translated page carries (<script type="application/json"
  * id="i18n">). A key the page's catalogue lacks falls back to its English, and a key nobody has is shown as itself.
+ * A count's words (#179) are one key whose value is an object of CLDR plural category to text ({zero, one, two, few, many,
+ * other}); plural(key, n) picks the form with Intl.PluralRules in the page's language, and tr() never gives such a key whole.
  *
  * The choice: a visitor's click on the switch, or on the AI notice's English link, is stored ("orbit-lang") and wins
  * over the browser's languages from then on. With nothing stored, the root sends a visitor once to the first of the

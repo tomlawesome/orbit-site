@@ -173,7 +173,8 @@ await attempt("P8 script words", async () => {
        not keys, such as "willow", are dropped below, where a key must be in both catalogues) */
     for (const call of read(`assets/js/${f}`).matchAll(/\btr\(([^)]*)\)/g)) for (const m of call[1].matchAll(/"([\w-]+)"/g)) looked.add(m[1]);
   }
-  const gone = [...looked].filter((k) => de && en && de[k] && en[k] && de[k] !== en[k] && page[k] !== de[k]);
+  /* a value is text or, for a count (#179), a plural entry: compared as JSON */
+  const gone = [...looked].filter((k) => de && en && de[k] && en[k] && JSON.stringify(de[k]) !== JSON.stringify(en[k]) && JSON.stringify(page[k]) !== JSON.stringify(de[k]));
   check("P8a every key a script looks up with tr() that German words differently is in the German page's catalogue, in German", looked.size > 0 && !gone.length, `${looked.size} looked up; not in the page's catalogue in German: ${JSON.stringify(gone)}`);
   const ring = ["boiler-service", "car-mot", "home-insurance"].filter((k) => !de || page[k] !== de[k]);
   check("P8b the year-ring's three labels (boiler-service, car-mot, home-insurance) are in the page's catalogue in German", !ring.length, `missing or English: ${JSON.stringify(ring)}`);
@@ -502,10 +503,11 @@ await attempt("M6 data.js", async () => {
 await attempt("M7 catalogue strings", async () => {
   const enJs = read("assets/i18n/en.js");
   for (const [tag, text] of [["inbox label", INBOX_ARIA176], ["suggestion line", FOUND176]]) {
-    const n = Object.values(en).filter((v) => v === text).length;
+    /* a count's wording is a plural entry (#179): its other form is the value, and every form equal to the text is in en.js */
+    const hit = Object.values(en).filter((v) => (v && typeof v === "object" ? v.other : v) === text), n = hit.length;
     check(`M7 en.json has exactly one value equal to the ${tag} ${JSON.stringify(text)}`, n === 1, `${n} found`);
-    const g = enJs.split(`: ${JSON.stringify(text)}`).length - 1;
-    check(`M7 en.js (generated) carries the same ${tag}`, g === 1, `${g} found`);
+    const g = enJs.split(`: ${JSON.stringify(text)}`).length - 1, want = hit[0] && typeof hit[0] === "object" ? Object.values(hit[0]).filter((x) => x === text).length : 1;
+    check(`M7 en.js (generated) carries the same ${tag}`, g === want, `${g} found, ${want} wanted`);
   }
 });
 
@@ -603,7 +605,7 @@ await attempt("N2 catalogue holds the phrases", async () => {
     "snoozed a week", "completed today", "a week, from the last reminder", "Item actions", "attached on acceptance", "nothing in this orbit matches", "add an item",
     "every year", "one-off", "scanned clean", "filed against the item", "A message arrived", "A message from", "renews", "documents", "d before", "nothing scheduled past", "a repeat is never finished"];
   const enJs = read("assets/i18n/en.js");
-  const vals = Object.values(en || {});
+  const vals = Object.values(en || {}).flatMap((v) => (v && typeof v === "object" ? Object.values(v) : [v]));
   const noJson = PHRASES.filter((p) => !vals.some((v) => String(v).includes(p)));
   check("N2a en.json has a value containing each of the demo's English phrases", !noJson.length, noJson.length ? `no value in en.json contains ${JSON.stringify(noJson)}` : `${PHRASES.length} found`);
   const noJs = PHRASES.filter((p) => !enJs.includes(p));
