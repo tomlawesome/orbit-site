@@ -473,9 +473,10 @@ try {
       await fakeDocs(page, "2000-01-01T00:00:00Z");
       await page.goto(`${SITE}${lang}/${Q}#docs/readme`, { waitUntil: "load" });
       await docsOpen(page);
-      await page.locator("#docspad .docs-stale").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+      // The banner must be there first: with no banner, "no hide control" would hold trivially.
+      const shown = await page.locator("#docspad .docs-stale").first().waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false);
       const stale = await page.locator("#docspad .docs-stale .hide, #docspad .docs-stale button").count();
-      check(`J16d ${lang}: .docs-stale has no hide control`, stale === 0, `${stale} control(s)`);
+      check(`J16d ${lang}: .docs-stale is shown and has no hide control`, shown && stale === 0, shown ? `${stale} control(s)` : "no visible .docs-stale banner");
     });
   }
 
