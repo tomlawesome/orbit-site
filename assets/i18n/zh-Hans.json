@@ -276,11 +276,21 @@
   "repeat-none": "一次性",
   "repeat-month": "每月",
   "repeat-year": "每年",
-  "repeat-every": "每{count}",
+  "repeat-every-months": {
+    "other": "每{n}个月"
+  },
+  "repeat-every-years": {
+    "other": "每{n}年"
+  },
   "period-none": "轨道周期：一次性",
   "period-month": "轨道周期：月",
   "period-year": "轨道周期：年",
-  "period-every": "轨道周期：{count}",
+  "period-every-months": {
+    "other": "轨道周期：{n}个月"
+  },
+  "period-every-years": {
+    "other": "轨道周期：{n}年"
+  },
   "label-due": "到期",
   "label-last-completed": "上次完成",
   "label-snoozed": "已推迟",

@@ -276,11 +276,21 @@
   "repeat-none": "sekali saja",
   "repeat-month": "setiap bulan",
   "repeat-year": "setiap tahun",
-  "repeat-every": "setiap {count}",
+  "repeat-every-months": {
+    "other": "setiap {n} bulan"
+  },
+  "repeat-every-years": {
+    "other": "setiap {n} tahun"
+  },
   "period-none": "periode orbit sekali saja",
   "period-month": "periode orbit sebulan",
   "period-year": "periode orbit setahun",
-  "period-every": "periode orbit {count}",
+  "period-every-months": {
+    "other": "periode orbit {n} bulan"
+  },
+  "period-every-years": {
+    "other": "periode orbit {n} tahun"
+  },
   "label-due": "jatuh tempo",
   "label-last-completed": "terakhir diselesaikan",
   "label-snoozed": "ditunda",

@@ -6,7 +6,7 @@
  * grows linearly with time, radius = 62 + 0.242·days, bounded by the rim;
  * overdue bodies fall inward at 0.625/day, floored clear of the sun.
  */
-import { tr, dateWords, caps, monthsCount, yearsCount, grouped } from "./lang.js";
+import { tr, plural, dateWords, caps, grouped } from "./lang.js";
 
 export const DIAL_CENTRE = 190;
 export const RIM = 166;
@@ -105,16 +105,17 @@ export function todayWords(date) {
   return tr("today-line", { weekday: caps(dateWords(date, "weekday")), date: caps(shortDate(date)) });
 }
 /* a repeat period as a whole catalogue phrase (one-off, every month, every year, every 6 months, every 2 years); the keys
-   are, in order, those for no repeat, one month, one year and the one that takes the count */
-function phrase(months, [none, month, year, count]) {
+   are, in order, those for no repeat, one month, one year, and the two plural entries that take the count (months, whole
+   years): the phrase is one message per count, so the language writes the noun in the form the phrase needs (#182) */
+function phrase(months, [none, month, year, inMonths, inYears]) {
   if (!months) return tr(none);
   if (months === 12) return tr(year);
   if (months === 1) return tr(month);
-  return tr(count, { count: months % 12 === 0 ? yearsCount(months / 12) : monthsCount(months) });
+  return months % 12 === 0 ? plural(inYears, months / 12) : plural(inMonths, months);
 }
-export const every = (months) => phrase(months, ["repeat-none", "repeat-month", "repeat-year", "repeat-every"]);
+export const every = (months) => phrase(months, ["repeat-none", "repeat-month", "repeat-year", "repeat-every-months", "repeat-every-years"]);
 /* the same after "orbital period" in a row's line */
-export const period = (months) => phrase(months, ["period-none", "period-month", "period-year", "period-every"]);
+export const period = (months) => phrase(months, ["period-none", "period-month", "period-year", "period-every-months", "period-every-years"]);
 export function money(minor, estimate) {
   if (minor === null || minor === undefined) return "—";
   return `${estimate ? "~" : ""}£${grouped(minor / 100)}`;
