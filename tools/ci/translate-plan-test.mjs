@@ -23,7 +23,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake } from "./fake-claude.mjs";
 import { run as runPlan } from "./translate.mjs";
-import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN } from "./translate-fixture.mjs";
+import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN, fingerprint } from "./translate-fixture.mjs";
+import { MAX_ATTEMPTS } from "../i18n/lib.mjs";
 
 const run = async (fx, fake, ...more) => runTool(fx, argsFor(fx, fake, ...more));
 const keysOf = (q) => (q.item && q.item.items || []).map((x) => x.id);
@@ -268,8 +269,22 @@ await T.attempt("P7m no resend after migration", async () => {
 await T.attempt("P8a committed plan", async () => {
   const lines = [];
   const code = await runPlan({ root: REPO, args: ["--dry-run"], env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
-  const site = lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean).map((m) => [m[1], Number(m[2])]);
+  const site = {};
+  for (const m of lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean)) site[m[1]] = (site[m[1]] || 0) + Number(m[2]);
+  /* what is due, worked out here from the committed files: a key whose translation is missing or of the wrong kind (text
+     against a plural entry), whose state holds no fingerprint of its English or an old one, or that an earlier run kept
+     with attempts left. Holds for any committed tree, whatever the backlog. */
+  const rd = (p) => { try { return JSON.parse(readFileSync(join(REPO, p), "utf8")); } catch { return null; } };
+  const en = rd("assets/i18n/en.json"), due = {};
+  for (const lang of Object.keys(rd("tools/i18n/languages.json"))) {
+    const cat = rd(`assets/i18n/${lang}.json`) || {}, st = rd(`tools/i18n/state/${lang}.json`) || {}, hashes = st.catalogue || {}, kept = st.kept || [];
+    const n = Object.keys(en).filter((k) => {
+      const plural = typeof en[k] === "object", has = plural ? cat[k] !== null && typeof cat[k] === "object" : typeof cat[k] === "string";
+      return !has || hashes[k] !== hash16(fingerprint(en[k])) || (kept.includes(k) && !((st.attempts || {})[k] >= MAX_ATTEMPTS));
+    }).length;
+    if (n) due[lang] = n;
+  }
   T.check("P8a the dry run over the committed tree exits 0", code === 0, `exit ${code}`);
-  T.check("P8b it plans catalogue keys for ar alone, and exactly nine (docs-answers, callout-documents, reminder-before, month-count, inbox-label; #182's repeat-every-months, repeat-every-years, period-every-months, period-every-years)", JSON.stringify(site) === JSON.stringify([["ar", 9]]), JSON.stringify(site));
+  T.check("P8b it plans, for each language, exactly the catalogue keys due in it (worked out from en.json, its catalogue and its state)", JSON.stringify(site) === JSON.stringify(due), `planned ${JSON.stringify(site)}; due ${JSON.stringify(due)}`);
 });
 T.done();
