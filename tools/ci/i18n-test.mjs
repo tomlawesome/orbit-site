@@ -827,4 +827,106 @@ await attempt("PL10 arabic after the translate run", async () => {
   check("PL10b callout-documents at 2 and at 11 each differ from the form at 3 beyond the number", num(cd[0], 2) !== num(cd[1], 3) && num(cd[2], 11) !== num(cd[1], 3), JSON.stringify(cd));
 });
 
+/* ---- #182 the repeat and period phrases as plural entries (R1-R6) ---- */
+const REP182 = ["repeat-every-months", "repeat-every-years", "period-every-months", "period-every-years"];
+const EN182 = {
+  "repeat-every-months": ["every {n} month", "every {n} months"], "repeat-every-years": ["every {n} year", "every {n} years"],
+  "period-every-months": ["orbital period {n} month", "orbital period {n} months"], "period-every-years": ["orbital period {n} year", "orbital period {n} years"],
+};
+/* law.js loaded from a private copy of assets/js and assets/i18n, so each case has its own lang.js (its page catalogue is read when the
+   module loads): with `lang` set, a page of that language carrying `cat` as its catalogue; with none, the English page (no document) */
+const lawDirs182 = [];
+const lawIn182 = async (lang, cat) => {
+  const d = mkdtempSync(join(tmpRoot, "r182-"));
+  lawDirs182.push(d);
+  cpSync(at("assets/js"), join(d, "assets/js"), { recursive: true });
+  cpSync(at("assets/i18n"), join(d, "assets/i18n"), { recursive: true });
+  if (lang) globalThis.document = { documentElement: { lang, dir: "ltr" }, dir: "ltr", baseURI: "https://example.test/x/", getElementById: (id) => (id === "i18n" ? { textContent: JSON.stringify(cat) } : null) };
+  try { return await import(pathToFileURL(join(d, "assets/js/law.js")).href); } finally { delete globalThis.document; }
+};
+
+await attempt("R1 en.json keys", async () => {
+  const e = json("assets/i18n/en.json");
+  const bad = REP182.filter((k) => !(e[k] && typeof e[k] === "object" && !Array.isArray(e[k]) && Object.keys(e[k]).sort().join() === "one,other" && e[k].one === EN182[k][0] && e[k].other === EN182[k][1]));
+  check("R1a en.json holds the four keys as {one, other} entries with the planned English", !bad.length, JSON.stringify(bad));
+  const old = ["repeat-every", "period-every"].filter((k) => k in e);
+  check("R1b en.json no longer holds repeat-every or period-every", !old.length, JSON.stringify(old));
+});
+
+await attempt("R2 english phrases", async () => {
+  const { every, period } = await lawIn182();
+  const want = [[0, "one-off", "orbital period one-off"], [1, "every month", "orbital period month"], [12, "every year", "orbital period year"], [6, "every 6 months", "orbital period 6 months"], [18, "every 18 months", "orbital period 18 months"], [24, "every 2 years", "orbital period 2 years"]];
+  for (const [m, e, p] of want) {
+    const got = [every(m), period(m)];
+    check(`R2 en months=${m}: every and period`, got[0] === e && got[1] === p, JSON.stringify(got));
+  }
+});
+
+await attempt("R3 arabic forms of the repeat phrase", async () => {
+  /* made-up text, not Arabic: each form says which category chose it */
+  const FORM = (c) => `form-${c} {n}`;
+  const cat = { "repeat-every-years": Object.fromEntries(["zero", "one", "two", "few", "many", "other"].map((c) => [c, FORM(c)])) };
+  const { every } = await lawIn182("ar", cat);
+  for (const [m, c] of [[24, "two"], [36, "few"], [132, "many"], [1200, "other"]]) {
+    const n = m / 12, got = every(m);
+    check(`R3 ar ${m} months (${n} years) picks the ${c} form`, got === FORM(c).replace("{n}", String(n)), JSON.stringify(got));
+  }
+});
+
+const PIN182 = {
+  "de": {
+    every: ["einmalig","jeden Monat","alle 6 Monate","jedes Jahr","alle 18 Monate","alle 2 Jahre","alle 3 Jahre"],
+    period: ["Umlaufzeit einmalig","Umlaufzeit Monat","Umlaufzeit 6 Monate","Umlaufzeit Jahr","Umlaufzeit 18 Monate","Umlaufzeit 2 Jahre","Umlaufzeit 3 Jahre"],
+  },
+  "es": {
+    every: ["una sola vez","cada mes","cada 6 meses","cada año","cada 18 meses","cada 2 años","cada 3 años"],
+    period: ["periodo orbital: una sola vez","periodo orbital: un mes","periodo orbital: 6 meses","periodo orbital: un año","periodo orbital: 18 meses","periodo orbital: 2 años","periodo orbital: 3 años"],
+  },
+  "fr": {
+    every: ["ponctuel","chaque mois","tous les 6\u00a0mois","chaque année","tous les 18\u00a0mois","tous les 2 ans","tous les 3 ans"],
+    period: ["période orbitale : ponctuelle","période orbitale : un mois","période orbitale : 6\u00a0mois","période orbitale : un an","période orbitale : 18\u00a0mois","période orbitale : 2 ans","période orbitale : 3 ans"],
+  },
+  "id": {
+    every: ["sekali saja","setiap bulan","setiap 6 bulan","setiap tahun","setiap 18 bulan","setiap 2 tahun","setiap 3 tahun"],
+    period: ["periode orbit sekali saja","periode orbit sebulan","periode orbit 6 bulan","periode orbit setahun","periode orbit 18 bulan","periode orbit 2 tahun","periode orbit 3 tahun"],
+  },
+  "ja": {
+    every: ["1 回のみ","毎月","6 か月ごと","毎年","18 か月ごと","2 年ごと","3 年ごと"],
+    period: ["公転周期 1 回のみ","公転周期 1 か月","公転周期6 か月","公転周期 1 年","公転周期18 か月","公転周期2 年","公転周期3 年"],
+  },
+  "pt": {
+    every: ["uma vez só","todo mês","a cada 6 meses","todo ano","a cada 18 meses","a cada 2 anos","a cada 3 anos"],
+    period: ["período orbital único","período orbital mensal","período orbital 6 meses","período orbital anual","período orbital 18 meses","período orbital 2 anos","período orbital 3 anos"],
+  },
+  "zh-Hans": {
+    every: ["一次性","每月","每6个月","每年","每18个月","每2年","每3年"],
+    period: ["轨道周期：一次性","轨道周期：月","轨道周期：6个月","轨道周期：年","轨道周期：18个月","轨道周期：2年","轨道周期：3年"],
+  },
+};
+await attempt("R4 other languages read as before", async () => {
+  const counts = [0, 1, 6, 12, 18, 24, 36];
+  for (const [lang, want] of Object.entries(PIN182)) {
+    const { every, period } = await lawIn182(lang, json(`assets/i18n/${lang}.json`));
+    const bad = [];
+    counts.forEach((m, i) => { if (every(m) !== want.every[i]) bad.push(`every(${m})=${JSON.stringify(every(m))}`); if (period(m) !== want.period[i]) bad.push(`period(${m})=${JSON.stringify(period(m))}`); });
+    check(`R4 ${lang}: every and period for 0, 1, 6, 12, 18, 24 and 36 months read as they did before #182`, !bad.length, JSON.stringify(bad.slice(0, 3)));
+  }
+});
+
+await attempt("R5 no script looks up the old keys", async () => {
+  const hits = readdirSync(at("assets/js")).filter((f) => f.endsWith(".js")).filter((f) => /["'`](?:repeat|period)-every["'`]/.test(code176(read(`assets/js/${f}`))));
+  check("R5 no script in assets/js names repeat-every or period-every", !hits.length, JSON.stringify(hits));
+});
+
+await attempt("R6 arabic pending", async () => {
+  const e = json("assets/i18n/en.json");
+  check("R6a the precondition: en.json holds the four keys, so Arabic leaving them out is pending, not absent", REP182.every((k) => k in e), JSON.stringify(REP182.filter((k) => !(k in e))));
+  const ar = json("assets/i18n/ar.json"), st = json("tools/i18n/state/ar.json");
+  const held = REP182.filter((k) => k in ar || k in (st.catalogue || {}));
+  check("R6b ar.json and tools/i18n/state/ar.json hold none of the four keys", !held.length, JSON.stringify(held));
+  const r = spawnSync(process.execPath, [at("tools/ci/i18n-check.mjs")], { cwd: ROOT, encoding: "utf8" });
+  check("R6c i18n-check passes", r.status === 0, `exit ${r.status}: ${`${r.stdout}${r.stderr}`.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+});
+for (const d of lawDirs182) rmSync(d, { recursive: true, force: true });
+
 process.exit(failed ? 1 : 0);
