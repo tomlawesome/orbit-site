@@ -71,6 +71,10 @@ export function checkRecord({ text, guideBlob, steps, lastCommit }) {
     problems.push(`its step lines are out of order: the guide's order is ${steps.join(", ")}`);
   }
 
+  /* What the sign-off proves, and what it does not: it makes whoever wrote the record put a name to "I followed the guide's
+     steps", and the author-and-trailer match stops someone else editing the record later without signing it again (the
+     DCO model: an attestation). It does not authenticate anyone: whoever can push chooses both the name and the author.
+     The release gate is the owner's approval on the dev into main merge request, which GitLab holds (#162 SEC-6) */
   const signers = lines.map((l) => /^Signed-off-by:\s*(.*?)\s*$/u.exec(l)).filter(Boolean).map((m) => m[1]);
   if (signers.length === 0) {
     problems.push('it has no Signed-off-by line: add "Signed-off-by: <your name>" and commit it with git commit --trailer "Signed-off-by: <your name>"');
@@ -83,7 +87,7 @@ export function checkRecord({ text, guideBlob, steps, lastCommit }) {
   }
 
   return problems.length === 0
-    ? { ok: true, message: "the release record names the current guide, covers every step and is signed" }
+    ? { ok: true, message: "the release record names the current guide, covers every step and carries a sign-off" }
     : { ok: false, message: `the release record: ${problems.join("; ")}` };
 }
 

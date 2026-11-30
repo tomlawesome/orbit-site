@@ -38,7 +38,8 @@ export const swap = (s) => String(s).split(/(\{\w+\}|<[^>]+>|&#?\w+;)/).map((p, 
 export const translateHtml = (html) =>
   String(html).split(/(<pre\b[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>)/).map((p, i) => (i % 2 ? p : swap(p))).join("");
 export function defaultAnswer(item) {
-  if (item && Array.isArray(item.items)) return { items: item.items.map((x) => ({ id: x.id, text: swap(x.text) })) };
+  /* a plural item (#179) is answered with one item per category it lists in forms, each the English other form swapped */
+  if (item && Array.isArray(item.items)) return { items: item.items.flatMap((x) => (x.plural ? Object.keys(x.forms || {}).map((c) => ({ id: `${x.id}#${c}`, text: swap(x.plural.other) })) : [{ id: x.id, text: swap(x.text) }])) };
   return { title: swap(item.title), html: translateHtml(item.html), subs: (item.subs || []).map((s) => ({ id: s.id, title: swap(s.title) })) };
 }
 

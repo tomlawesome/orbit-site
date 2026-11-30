@@ -23,13 +23,14 @@
  *       that needs a retry exits 3 before submitting it, and a run that needs none goes through
  *   T18p (fix review 7) resuming a retry batch already submitted is not stopped by the cap: with the cap over round 1's
  *       estimate only, the resume goes through
+ *   P7a-f (#179) the request for a plural key: English one and other, the language's categories with samples, single-number list
  *
  *   node tools/ci/translate-request-test.mjs
  */
 import { readFileSync } from "node:fs";
 import { startFake, FAKE_KEY } from "./fake-claude.mjs";
 import { CUSTOM_ID } from "./fake-claude.mjs";
-import { T, mkFixture, runTool, argsFor, snapshot } from "./translate-fixture.mjs";
+import { T, mkFixture, runTool, argsFor, snapshot, PL_KEY, PL_EN, AR, pluralScript } from "./translate-fixture.mjs";
 
 const run = (fx, fake, ...more) => runTool(fx, argsFor(fx, fake, ...more));
 const blocks = (v) => (Array.isArray(v) ? v : typeof v === "string" ? [{ type: "text", text: v }] : []);
@@ -225,6 +226,25 @@ await T.attempt("T23", async () => {
     T.exit("T23e the key as an argument (--api-key) is refused: exit 1", a, 1);
     T.check("T23f and nothing was sent", !a.notBuilt && f2.requests.length === 0, `${f2.requests.length} requests`);
     await f2.close();
+  } finally { await fake.close(); fx.cleanup(); }
+});
+/* #179 (decision note 2.4, P7): the request for a plural key carries English's one and other, the target language's categories with
+   sample numbers, and its single-number categories */
+await T.attempt("P7a plural request", async () => {
+  const fx = mkFixture(), fake = await startFake({ script: pluralScript() });
+  try {
+    fx.languages.ar = AR; fx.setKey(PL_KEY, PL_EN); fx.write();
+    const r = await run(fx, fake, "--langs", "ar,ja", "--only", "site");
+    T.exit("P7a a run for ar and ja with one plural key exits 0", r, 0);
+    const itemFor = (lang) => fake.sent.filter((q) => q.lang === lang && q.customId.startsWith("site/")).flatMap((q) => (q.item && q.item.items) || []).find((x) => x.id === PL_KEY);
+    const ar = itemFor("ar"), ja = itemFor("ja");
+    T.check("P7b the ar request carries the English one and other", !!ar && !!ar.plural && ar.plural.one === PL_EN.one && ar.plural.other === PL_EN.other && !("text" in ar), JSON.stringify(ar));
+    const cats = ar && ar.forms ? Object.keys(ar.forms).sort() : [], rules = new Intl.PluralRules("ar");
+    T.check("P7c ... the six Arabic categories", cats.join() === "few,many,one,other,two,zero", cats.join());
+    const samples = cats.every((c) => Array.isArray(ar.forms[c]) && ar.forms[c].length >= 1 && ar.forms[c].length <= 3 && ar.forms[c].every((n) => Number.isInteger(n) && rules.select(n) === c));
+    T.check("P7d ... each with one to three sample numbers that Arabic reads in that category", !!ar && samples, JSON.stringify(ar && ar.forms));
+    T.check("P7e ... and the single-number categories zero, one and two", !!ar && Array.isArray(ar.single) && [...ar.single].sort().join() === "one,two,zero", JSON.stringify(ar && ar.single));
+    T.check("P7f the ja request carries other only, and no single-number category", !!ja && !!ja.plural && Object.keys(ja.forms || {}).join() === "other" && !(ja.single && ja.single.length), JSON.stringify(ja));
   } finally { await fake.close(); fx.cleanup(); }
 });
 T.done();

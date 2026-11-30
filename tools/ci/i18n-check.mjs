@@ -2,12 +2,17 @@
  * The languages agree (#125), run by the lint (door section, beside tools/pages.mjs --check):
  *   - every catalogue (assets/i18n/<lang>.json) of a language in tools/i18n/languages.json, built or not, has exactly
  *     en.json's keys, each non-empty with the same {placeholders} and the same bare inline tags (a translation may
- *     move a link, never add or drop one); a built language has one. Beside each, tools/i18n/state/<lang>.json (the
+ *     move a link, never add or drop one); a built language has one. A count's wording (#179) is a plural entry, an object
+ *     of CLDR plural category to such a text: where en.json has one, a catalogue has one with the categories the language
+ *     needs, {n} in every form but a single-number one ("one document"); and in Chinese and Japanese no space stands between
+ *     a hole the page fills with its own words ({when}, {date}, {month}, {weekday}, {count}) and CJK text. en.json itself
+ *     holds {n} only in plural entries, whose other form carries it. Beside each, tools/i18n/state/<lang>.json (the
  *     translation job's record, #125 stage 2) has exactly the catalogue's keys, and a key it keeps in English holds
  *     English's words. The rules are tools/i18n/lib.mjs's, which the job applies before writing
  *   - a language not built has no page of its own (<lang>/index.html)
  *   - en.json says what index.html says: each data-i18n / data-i18n-attr key there, with the page's own English
- *   - every key the scripts look up (tr("…"), said("…") in assets/js) is in en.json, and every key of en.json is used
+ *   - every key the scripts look up (tr("…"), said("…") in assets/js) is in en.json and is text, plural("…", n) looks up a plural
+ *     key, and every key of en.json is used
  *     by the page, a script (any string literal that is a key) or the dusk (tools/door-markup.mjs), so a catalogue never carries dead words
  *   - the owner's disclosure line (p.made) has no key: it is never translated
  *   - each page (the root and each language's) names the same hreflang set: en, every language built, x-default
@@ -20,12 +25,12 @@
  *   - that inline script sends a visitor where lang.js's pick() says, for a table of stored choices and browsers, and
  *     never sends back one who came from one of the site's own pages
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { allLanguages, languages, strings } from "../pages.mjs";
-import { catalogueProblems, stateProblems } from "../i18n/lib.mjs";
+import { catalogueProblems, englishProblems, isPlural, stateProblems } from "../i18n/lib.mjs";
 import { BUILT, pick } from "../../assets/js/lang.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -34,6 +39,7 @@ let failed = 0;
 const bad = (m) => { console.log(`   ${m}`); failed++; };
 
 const en = JSON.parse(read("assets/i18n/en.json"));
+for (const m of englishProblems(en)) bad(m);
 let all;
 try { all = allLanguages(); } catch { bad("tools/i18n/languages.json: cannot be read as JSON"); process.exit(1); }
 const langs = languages();
@@ -44,9 +50,9 @@ function catalogues(base, whole) {
     if (!existsSync(join(base, file))) { if (whole && all[lang] && all[lang].built === true) bad(`${file}: missing, and ${lang} is built`); continue; }
     let cat, state;
     try { cat = JSON.parse(readFileSync(join(base, file), "utf8")); } catch { bad(`${file}: not JSON`); continue; }
-    for (const m of catalogueProblems(en, cat, `${file}`)) bad(m);
-    if (!existsSync(join(base, stateFile))) { bad(`${stateFile}: missing; ${file} has no record of the English it was made from`); continue; }
-    try { state = JSON.parse(readFileSync(join(base, stateFile), "utf8")); } catch { bad(`${stateFile}: not JSON`); continue; }
+    if (!existsSync(join(base, stateFile))) { for (const m of catalogueProblems(en, cat, `${file}`)) bad(m); bad(`${stateFile}: missing; ${file} has no record of the English it was made from`); continue; }
+    try { state = JSON.parse(readFileSync(join(base, stateFile), "utf8")); } catch { for (const m of catalogueProblems(en, cat, `${file}`)) bad(m); bad(`${stateFile}: not JSON`); continue; }
+    for (const m of catalogueProblems(en, cat, `${file}`, state)) bad(m);
     for (const m of stateProblems(en, cat, state, `${stateFile}`, `${file}`)) bad(m);
   }
 }
@@ -68,7 +74,8 @@ const index = read("index.html");
 const named = new Set();
 for (const s of strings(index)) {
   named.add(s.key);
-  if (!Object.hasOwn(en, s.key)) bad(`index.html: ${s.kind === "text" ? "data-i18n" : `data-i18n-attr ${s.kind}`} "${s.key}" is not in assets/i18n/en.json`);
+  if (isPlural(en[s.key])) bad(`index.html: ${s.kind === "text" ? "data-i18n" : `data-i18n-attr ${s.kind}`} "${s.key}" is a plural key: markup has no number, a count is written by a script with plural()`);
+  else if (!Object.hasOwn(en, s.key)) bad(`index.html: ${s.kind === "text" ? "data-i18n" : `data-i18n-attr ${s.kind}`} "${s.key}" is not in assets/i18n/en.json`);
   else if (en[s.key] !== s.words) bad(`index.html: "${s.key}" says ${JSON.stringify(s.words).slice(0, 80)}, en.json ${JSON.stringify(en[s.key]).slice(0, 80)} (one key, one text)`);
 }
 
@@ -77,13 +84,18 @@ for (const s of strings(index)) {
 if (/<p\b[^>]*\bclass="made"[^>]*\sdata-i18n|<p\b[^>]*\sdata-i18n[^>]*\bclass="made"/.test(index)) bad(`index.html: the disclosure line (p.made) carries data-i18n; it stays as the owner wrote it, untranslated`);
 
 /* the scripts' words */
-const js = ["main.js", "pads.js", "lang.js", "home.js", "law.js", "data.js", "tour.js"].map((f) => `assets/js/${f}`)
-  .filter((f) => { try { read(f); return true; } catch { return false; } });
+const js = readdirSync(join(ROOT, "assets/js")).filter((f) => f.endsWith(".js")).sort().map((f) => `assets/js/${f}`);
 const used = new Set(named);
 for (const f of js) {
   for (const m of read(f).matchAll(/\b(?:tr|said)\(\s*"([\w-]+)"/g)) {
     used.add(m[1]);
     if (!Object.hasOwn(en, m[1])) bad(`${f}: looks up "${m[1]}", which is not in assets/i18n/en.json`);
+    else if (isPlural(en[m[1]])) bad(`${f}: looks up "${m[1]}" with tr or said, but it is a plural key: write a count with plural("${m[1]}", n)`);
+  }
+  for (const m of read(f).matchAll(/\bplural\(\s*"([\w-]+)"/g)) {
+    used.add(m[1]);
+    if (!Object.hasOwn(en, m[1])) bad(`${f}: plural("${m[1]}") looks up a key that is not in assets/i18n/en.json`);
+    else if (!isPlural(en[m[1]])) bad(`${f}: plural("${m[1]}") looks up a key that is text, not a plural entry`);
   }
   /* a key chosen in the call (tr(n === 1 ? "a" : "b")) is used too: any string that is a key counts */
   for (const m of read(f).matchAll(/"([a-z0-9][\w-]*)"/g)) if (Object.hasOwn(en, m[1])) used.add(m[1]);
@@ -108,7 +120,7 @@ else {
   /* and it goes where pick() says */
   const cases = [];
   for (const stored of [null, "en", ...langs, "fr", "unreadable"]) {
-    for (const browser of [[], ["en-GB"], ["de-DE"], ["de-AT", "en"], ["fr", "de"], ["fr", "en", "de"], ["ja"], ["EN-us", "de"], ["DE"]]) cases.push({ stored, browser });
+    for (const browser of [[], ["en-GB"], ["de-DE"], ["de-AT", "en"], ["fr", "de"], ["fr", "en", "de"], ["ja"], ["zh-CN"], ["zh-Hans-CN"], ["zh-TW"], ["zh"], ["zh-TW", "zh-CN"], ["EN-us", "de"], ["DE"]]) cases.push({ stored, browser });
   }
   /* where the visitor came from: nowhere, another site, or one of this site's pages (then it never redirects) */
   const HERE = "https://example.test/site/";

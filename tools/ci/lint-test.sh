@@ -81,6 +81,10 @@ git init -q
 export GIT_CONFIG_GLOBAL=/dev/null
 git add -A
 git -c user.name=t -c user.email=t@t commit -q -m base
+# the names guard reads only commits not on main (#167): main stays at this base, and every case commits on a
+# work branch, so the commits the cases plant are the new ones it judges
+git checkout -q -B work
+git branch -f main work
 
 failed=0
 
@@ -583,6 +587,24 @@ door_case "a door module using import.meta.url" assets/door/stars.js 'export con
 door_case "a site module importing inside the folder" assets/js/sky.js 'import { DAWN_FAR as Z } from "../door/stars.js";' "assets/js/sky.js:.*index.js"
 # Case (n): a url() in door.css reaching outside the folder -> fails, names door.css.
 door_case "a door.css url outside the folder" assets/door/door.css '#door .x{background:url(../img/mark.svg)}' "assets/door/door.css -> ../img/mark.svg"
+# Cases (pre1)-(pre2) judge the refs section's modulepreload rule (#162 ALL-F4): index.html's list must be the module
+# graph of its entry, no more and no less. preload_case <label> <sed expression> <named>: index.html edited by the sed
+# expression must fail the refs section with a message naming <named>.
+preload_case() {
+  sed -i "$2" index.html
+  commit_all "$1"
+  lint_to_out refs
+  if [ "$rc" -eq 1 ] && grep -q "$3" "$out"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 naming $3)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+preload_case "(pre1) a module the page imports missing from the preload list" '\|<link rel="modulepreload" href="assets/door/busy.js" />|d' "assets/door/busy.js is imported by the page's modules but not modulepreloaded"
+preload_case "(pre2) a preload of a module nothing imports" 's|<link rel="modulepreload" href="assets/door/busy.js" />|&\n  <link rel="modulepreload" href="assets/js/planets3d.js" />|' "assets/js/planets3d.js is modulepreloaded but no module of the page imports it"
 # Cases (n2)-(n9) judge the outside-address rule of the same section (issue #72, owner rule 2026-10-20: nothing the
 # Orbit app uses may load from an outside source, and Orbit copies assets/door/ unchanged): an http://, https:// or
 # protocol-relative //host address in a door .js or in door.css fails and names the file, except the SVG namespace.
@@ -2999,6 +3021,12 @@ if git -C "$root" cat-file -e e283e71534d7ec5bbc8fcad8ad44317321d89c47 2>/dev/nu
   galaxy_case "(gal5) Gaia's picture under the shipped name" 1 "Gaia's picture"
 else
   echo "ok   (gal5) Gaia's blob is not in this clone: not run"
+fi
+if git -C "$root" cat-file -e 5a10103ca37f94141a4b02e9e11bd2c5645097f1 2>/dev/null; then
+  git -C "$root" cat-file blob 5a10103ca37f94141a4b02e9e11bd2c5645097f1 > assets/img/install/galaxy.webp
+  galaxy_case "(gal5b) Gaia's other picture under the shipped name" 1 "Gaia's picture"
+else
+  echo "ok   (gal5b) Gaia's second blob is not in this clone: not run"
 fi
 printf 'other bytes, a space in the name' > "assets/img/docs/my galaxy.webp"
 galaxy_case "(gal6) a galaxy*.webp with other bytes and a space in its name" 1 'assets/img/docs/my galaxy.webp'
