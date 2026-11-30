@@ -22,7 +22,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake } from "./fake-claude.mjs";
-import { run as runPlan, estimate } from "./translate.mjs";
+import { run as runPlan } from "./translate.mjs";
 import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN } from "./translate-fixture.mjs";
 
 const run = async (fx, fake, ...more) => runTool(fx, argsFor(fx, fake, ...more));
@@ -141,13 +141,17 @@ await T.attempt("T47", async () => {
    2,275,267 output tokens (thinking included). A dry run sends nothing and needs no key: the plan and its estimate are
    built from a copy of the English alone (no translated catalogue, page or state), so the plan is the empty-state one.
    #159 ALL-F12 (owner decision 13a): T23 checks only that the estimate is sensible. The expected figure is worked out
-   from the docs the test reads (their payload characters, weighted by each language's own factor, read from the
-   estimator's estimate() for that language, so a cjk language counts as the estimator counts it), at a yield fitted to
-   the one recorded run (2,275,267 over this checkout's 249,463 payload characters at the factors of 6 latin and 2 cjk
-   languages; the estimator itself runs about 12.5% above that run, inside the 15% limit); the language count is read from
-   languages.json, not fixed at 8. T23c and T23d are therefore changed from a fixed figure and a fixed 8 to these. */
-const YIELD = 0.943;   /* fitted to the one recorded run: its output over payload characters x the estimator's factors */
-const factor = (L) => estimate([{ chars: 1e6, L }], "").output / 1e6;   /* the estimator's own output per character for a language */
+   from the docs the test reads (their payload characters) times a fixed output-per-character figure for each language's
+   script, written here and never read from estimate(), so a change to the estimator's weighting shows as a failure; the
+   language count is read from languages.json, not fixed at 8. T23c and T23d are therefore changed from a fixed figure
+   and a fixed 8 to these. */
+/* output tokens per payload character, per language, by script. The recorded run gives the total: 2,275,267 over this
+   checkout's 249,463 payload characters in 6 latin and 2 cjk languages, 9.121 per character across the eight. It does
+   not split by script; the split is the 1.75 a cjk language counts against an alphabetic one, the ratio T23 was refitted
+   with at #159 (an alphabetic one costing 3.5 characters per token, a cjk one 2). So 9.121 = 6 x a + 2 x 1.75 a gives
+   a = 0.960. Arabic is alphabetic. Refit these only from a new recorded run, never to match the estimator. */
+const PER_CHAR = { alphabetic: 0.960, cjk: 1.680 };
+const factor = (L) => (L.script === "cjk" ? PER_CHAR.cjk : PER_CHAR.alphabetic);
 const payloadChars = (root) => readdirSync(join(root, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json").reduce((n, f) => {
   const page = JSON.parse(readFileSync(join(root, "assets/docs", f), "utf8"));
   return n + page.sections.reduce((m, sec) => m + JSON.stringify({ slug: page.slug, id: sec.id, title: sec.title, html: sec.html, subs: sec.subs }).length, 0);
@@ -177,7 +181,7 @@ async function dryRun({ grow = 0, more = {} } = {}) {
     const m = /^estimate: ([\d,]+) input tokens \+ ([\d,]+) output tokens/m.exec(lines.join("\n"));
     const langs = new Set(lines.filter((l) => l.startsWith("   ")).map((l) => /@([\w-]+)\s/.exec(l)?.[1]).filter(Boolean));
     const weight = Object.values(all).reduce((w, l) => w + factor(l), 0);
-    return { code, lines, out: m ? Number(m[2].replace(/,/g, "")) : NaN, found: !!m, langs, count: Object.keys(all).length, expected: Math.round(YIELD * payloadChars(dir) * weight) };
+    return { code, lines, out: m ? Number(m[2].replace(/,/g, "")) : NaN, found: !!m, langs, count: Object.keys(all).length, expected: Math.round(payloadChars(dir) * weight) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 const sensible = (name, r) => {
