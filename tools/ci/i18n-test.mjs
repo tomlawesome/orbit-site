@@ -619,7 +619,8 @@ await attempt("N2 catalogue holds the phrases", async () => {
 await attempt("N3 Intl", async () => {
   const code = ["assets/js/home.js", "assets/js/law.js", "assets/js/data.js", "assets/js/lang.js"].map((f) => read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1")).join("\n");
   check("N3a dates are written by Intl.DateTimeFormat (or toLocaleDateString) in the site's modules", /Intl\.DateTimeFormat|toLocaleDateString/.test(code), "the four modules");
-  check("N3b money's digits and the months' count are written by Intl.NumberFormat (or toLocaleString), the count with unit month", /Intl\.NumberFormat|toLocaleString/.test(code) && /unit\s*:\s*["']month["']/.test(code), "the four modules");
+  /* a count of months or years is a catalogue plural phrase since #182 (Intl's unit words take one grammatical case only) */
+  check("N3b money's digits are written by Intl.NumberFormat (or toLocaleString)", /Intl\.NumberFormat|toLocaleString/.test(code), "the four modules");
   check("N3c relative times are Intl.RelativeTimeFormat's", /Intl\.RelativeTimeFormat/.test(code), "lang.js");
   const fixed = ["assets/js/home.js", "assets/js/law.js", "assets/js/data.js"].filter((f) => lits177(read(f)).some((l) => /^en(-GB|-US)?$/.test(l.text)));
   check("N3d no module fixes the locale to English in a literal", !fixed.length, fixed.length ? `an "en…" locale literal in ${JSON.stringify(fixed)}` : "none");
