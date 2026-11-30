@@ -11,8 +11,9 @@
  *   T47 (#145) the plan reads each section's English hash from the section itself (en), not from a source.sections table:
  *       a section whose en is the English's hash16 is unchanged, any other (or none) is due; a previous file in the layout
  *       before #145 (source.sections, no en) is not trusted for any section, as if there were no previous file
- *   T23 (#144, #159) the output estimate over the English alone, over docs grown by 30% and over a ninth language is
- *       within 15% of a figure worked out from the docs and languages.json the test reads
+ *   T23 (#144, #159, #183) the output estimate over the docs alone, as they are, grown by 30%, with a ninth or tenth
+ *       language, and for one alphabetic and one cjk language on its own, is within 15% of a figure worked out from
+ *       the docs and languages.json the test reads; the whole run's estimate is larger (it counts the site strings too)
  *   R180h (#180) the dry run's plan and estimate include a section and a key kept by an earlier run (they are sent again)
  *   P7m-o, P8a-b (#179) no resend after the migration; the committed tree's plan is the five Arabic keys
  *
@@ -22,8 +23,9 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake } from "./fake-claude.mjs";
-import { run as runPlan, estimate } from "./translate.mjs";
-import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN } from "./translate-fixture.mjs";
+import { run as runPlan } from "./translate.mjs";
+import { T, REPO, hash16, sectionHash, mkFixture, runTool, argsFor, snapshot, docsIds, siteQs, oldLayout, PL_KEY, PL_EN, fingerprint } from "./translate-fixture.mjs";
+import { MAX_ATTEMPTS } from "../i18n/lib.mjs";
 
 const run = async (fx, fake, ...more) => runTool(fx, argsFor(fx, fake, ...more));
 const keysOf = (q) => (q.item && q.item.items || []).map((x) => x.id);
@@ -141,20 +143,29 @@ await T.attempt("T47", async () => {
    2,275,267 output tokens (thinking included). A dry run sends nothing and needs no key: the plan and its estimate are
    built from a copy of the English alone (no translated catalogue, page or state), so the plan is the empty-state one.
    #159 ALL-F12 (owner decision 13a): T23 checks only that the estimate is sensible. The expected figure is worked out
-   from the docs the test reads (their payload characters, weighted by each language's own factor, read from the
-   estimator's estimate() for that language, so a cjk language counts as the estimator counts it), at a yield fitted to
-   the one recorded run (2,275,267 over this checkout's 249,463 payload characters at the factors of 6 latin and 2 cjk
-   languages; the estimator itself runs about 12.5% above that run, inside the 15% limit); the language count is read from
-   languages.json, not fixed at 8. T23c and T23d are therefore changed from a fixed figure and a fixed 8 to these. */
-const YIELD = 0.943;   /* fitted to the one recorded run: its output over payload characters x the estimator's factors */
-const factor = (L) => estimate([{ chars: 1e6, L }], "").output / 1e6;   /* the estimator's own output per character for a language */
+   from the docs the test reads (their payload characters) times a fixed output-per-character figure for each language's
+   script, written here and never read from estimate(), so a change to the estimator's weighting shows as a failure; the
+   language count is read from languages.json, not fixed at 8. T23c and T23d are therefore changed from a fixed figure
+   and a fixed 8 to these. */
+/* output tokens per payload character, per language, by script (#183). The recorded run was estimated at 831,414
+   answer tokens and used 2,275,267 output tokens: 2.7366 output tokens per estimated answer token. An answer is taken
+   as 1.3 times the payload's characters, at 3.5 characters a token for an alphabetic language and 2 for a cjk one, so
+   2.7366 x 1.3 / 3.5 = 1.0165 and 2.7366 x 1.3 / 2 = 1.7788. The split by script is the estimator's own assumption at
+   the time of that run, written here as fixed numbers so a change shows; it is not a measurement. The figures count
+   the docs only, so the estimate is judged on a docs-only dry run. What this catches: a change of more than 15% to
+   either script's weight, up or down (T23l, one language of each script on its own), and a drift of more than 15% in
+   the whole estimate. A smaller change passes. A language whose script is not cjk (latin, arabic) is alphabetic.
+   Refit these only from a new recorded run, never to match the estimator. */
+const PER_CHAR = { alphabetic: 1.0165, cjk: 1.7788 };
+const factor = (L) => (L.script === "cjk" ? PER_CHAR.cjk : PER_CHAR.alphabetic);
 const payloadChars = (root) => readdirSync(join(root, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json").reduce((n, f) => {
   const page = JSON.parse(readFileSync(join(root, "assets/docs", f), "utf8"));
   return n + page.sections.reduce((m, sec) => m + JSON.stringify({ slug: page.slug, id: sec.id, title: sec.title, html: sec.html, subs: sec.subs }).length, 0);
 }, 0);
 /* one dry run over a scratch copy of the English; grow: every section's html is lengthened by that fraction with
-   plain paragraphs (no ids, no links); more: languages added to the copy of languages.json */
-async function dryRun({ grow = 0, more = {} } = {}) {
+   plain paragraphs (no ids, no links); more: languages added to the copy of languages.json; only and langs: passed
+   as --only and --langs. expected is worked out for an only "docs" run alone, and is NaN for any other */
+async function dryRun({ grow = 0, more = {}, only = null, langs: pick = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "orbit-plan-"));
   try {
     cpSync(join(REPO, "assets/docs"), join(dir, "assets/docs"), { recursive: true });
@@ -173,11 +184,13 @@ async function dryRun({ grow = 0, more = {} } = {}) {
     const langFile = join(dir, "tools/i18n/languages.json"), all = { ...JSON.parse(readFileSync(langFile, "utf8")), ...more };
     writeFileSync(langFile, JSON.stringify(all));
     const lines = [];
-    const code = await runPlan({ root: dir, args: ["--dry-run"], env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
+    const args = ["--dry-run", ...(only ? ["--only", only] : []), ...(pick ? ["--langs", pick.join(",")] : [])];
+    const code = await runPlan({ root: dir, args, env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
     const m = /^estimate: ([\d,]+) input tokens \+ ([\d,]+) output tokens/m.exec(lines.join("\n"));
     const langs = new Set(lines.filter((l) => l.startsWith("   ")).map((l) => /@([\w-]+)\s/.exec(l)?.[1]).filter(Boolean));
-    const weight = Object.values(all).reduce((w, l) => w + factor(l), 0);
-    return { code, lines, out: m ? Number(m[2].replace(/,/g, "")) : NaN, found: !!m, langs, count: Object.keys(all).length, expected: Math.round(YIELD * payloadChars(dir) * weight) };
+    const weight = (pick ? pick.map((c) => all[c]) : Object.values(all)).reduce((w, l) => w + factor(l), 0);
+    const expected = only === "docs" ? Math.round(payloadChars(dir) * weight) : NaN;
+    return { code, lines, out: m ? Number(m[2].replace(/,/g, "")) : NaN, found: !!m, langs, count: Object.keys(all).length, expected };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 const sensible = (name, r) => {
@@ -188,26 +201,31 @@ await T.attempt("T23", async () => {
   const r = await dryRun();
   T.check("T23a the dry run over the English alone exits 0", r.code === 0, `exit ${r.code}; ${r.lines.slice(-2).join(" | ").slice(0, 200)}`);
   T.check("T23b the run prints its estimate", r.found, r.lines.filter((l) => l.startsWith("estimate")).join("") || "no estimate line");
-  sensible("T23c", r);
   T.check("T23d the plan covers every language of languages.json", r.langs.size === r.count, `${[...r.langs].join(",")} of ${r.count}`);
+  const docs = await dryRun({ only: "docs" });
+  sensible("T23c", docs);
+  T.check("T23k the whole run's output estimate is above the docs-only one (the site strings are counted)", r.out > docs.out, `${r.out} against ${docs.out}`);
+  /* one language of each script on its own, so a change to one script's weight shows whatever the mix of languages */
+  const all = Object.entries(JSON.parse(readFileSync(join(REPO, "tools/i18n/languages.json"), "utf8")));
+  for (const [code] of [all.find(([, L]) => L.script !== "cjk"), all.find(([, L]) => L.script === "cjk")]) sensible(`T23l ${code}`, await dryRun({ only: "docs", langs: [code] }));
 });
 /* #159 ALL-F12: the same estimate check over docs grown by 30%, and over a languages.json with a ninth language */
 await T.attempt("T23e", async () => {
-  const base = await dryRun(), r = await dryRun({ grow: 0.3 });
+  const base = await dryRun({ only: "docs" }), r = await dryRun({ only: "docs", grow: 0.3 });
   T.check("T23e the copied docs hold 30% or more characters than the checkout's", r.expected >= base.expected * 1.2, `${r.expected} against ${base.expected}`);
   sensible("T23e2", r);
   T.check("T23f the estimate grows with the docs, between 20% and 40% over the plain one", r.out / base.out > 1.2 && r.out / base.out < 1.4, `${(r.out / base.out).toFixed(3)}x`);
 });
 /* a tenth language, a second cjk one, so the mix of scripts changes and the estimate must still track the weighting */
 await T.attempt("T23j", async () => {
-  const r = await dryRun({ more: {
+  const r = await dryRun({ only: "docs", more: {
     it: { name: "Italiano", english: "Italian", voice: "informal (tu)", built: false, script: "latin" },
     ko: { name: "한국어", english: "Korean", voice: "polite (haeyo)", built: false, script: "cjk" } } });
   T.check("T23j the dry run with a tenth, cjk, language exits 0 and plans ten", r.code === 0 && r.count === 10 && r.langs.size === 10 && r.langs.has("ko"), `exit ${r.code}; ${[...r.langs].join(",")}`);
   sensible("T23j2", r);
 });
 await T.attempt("T23g", async () => {
-  const r = await dryRun({ more: { it: { name: "Italiano", english: "Italian", voice: "informal (tu)", built: false, script: "latin" } } });
+  const r = await dryRun({ only: "docs", more: { it: { name: "Italiano", english: "Italian", voice: "informal (tu)", built: false, script: "latin" } } });
   T.check("T23g the dry run with a ninth language exits 0", r.code === 0, `exit ${r.code}`);
   T.check("T23h the language count follows languages.json: nine, with it in the plan", r.count === 9 && r.langs.size === 9 && r.langs.has("it"), `${[...r.langs].join(",")}`);
   sensible("T23i", r);
@@ -264,8 +282,22 @@ await T.attempt("P7m no resend after migration", async () => {
 await T.attempt("P8a committed plan", async () => {
   const lines = [];
   const code = await runPlan({ root: REPO, args: ["--dry-run"], env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
-  const site = lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean).map((m) => [m[1], Number(m[2])]);
+  const site = {};
+  for (const m of lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean)) site[m[1]] = (site[m[1]] || 0) + Number(m[2]);
+  /* what is due, worked out here from the committed files: a key whose translation is missing or of the wrong kind (text
+     against a plural entry), whose state holds no fingerprint of its English or an old one, or that an earlier run kept
+     with attempts left. Holds for any committed tree, whatever the backlog. */
+  const rd = (p) => { try { return JSON.parse(readFileSync(join(REPO, p), "utf8")); } catch { return null; } };
+  const en = rd("assets/i18n/en.json"), due = {};
+  for (const lang of Object.keys(rd("tools/i18n/languages.json"))) {
+    const cat = rd(`assets/i18n/${lang}.json`) || {}, st = rd(`tools/i18n/state/${lang}.json`) || {}, hashes = st.catalogue || {}, kept = st.kept || [];
+    const n = Object.keys(en).filter((k) => {
+      const plural = typeof en[k] === "object", has = plural ? cat[k] !== null && typeof cat[k] === "object" : typeof cat[k] === "string";
+      return !has || hashes[k] !== hash16(fingerprint(en[k])) || (kept.includes(k) && !((st.attempts || {})[k] >= MAX_ATTEMPTS));
+    }).length;
+    if (n) due[lang] = n;
+  }
   T.check("P8a the dry run over the committed tree exits 0", code === 0, `exit ${code}`);
-  T.check("P8b it plans catalogue keys for ar alone, and exactly nine (docs-answers, callout-documents, reminder-before, month-count, inbox-label; #182's repeat-every-months, repeat-every-years, period-every-months, period-every-years)", JSON.stringify(site) === JSON.stringify([["ar", 9]]), JSON.stringify(site));
+  T.check("P8b it plans, for each language, exactly the catalogue keys due in it (worked out from en.json, its catalogue and its state)", JSON.stringify(site) === JSON.stringify(due), `planned ${JSON.stringify(site)}; due ${JSON.stringify(due)}`);
 });
 T.done();
