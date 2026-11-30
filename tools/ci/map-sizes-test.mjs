@@ -719,7 +719,7 @@ const mapAsks = (r) => (r.asked || []).filter((a) => isMapPath(a.path));
     const bad = [];
     for (const k of KEYS) {
       const chain = chainOf(k, PHONE.W, PHONE.dpr).chain;
-      chain.slice(0, -1).forEach((c) => {
+      chain.slice(1).forEach((c) => {   /* the chain runs smallest first: every size above the smallest, the top included */
         const calls = r.calls[c.path] || [], lv = level(chainOf(k, PHONE.W, PHONE.dpr), c.path);
         if (!(calls.length === 1 && calls[0].k === "sub" && calls[0].level === lv && calls[0].h === dimsH(c.path) && calls[0].y === 0)) bad.push(c.path);
       });
