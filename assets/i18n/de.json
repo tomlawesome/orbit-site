@@ -280,11 +280,25 @@
   "repeat-none": "einmalig",
   "repeat-month": "jeden Monat",
   "repeat-year": "jedes Jahr",
-  "repeat-every": "alle {count}",
+  "repeat-every-months": {
+    "one": "alle {n} Monat",
+    "other": "alle {n} Monate"
+  },
+  "repeat-every-years": {
+    "one": "alle {n} Jahr",
+    "other": "alle {n} Jahre"
+  },
   "period-none": "Umlaufzeit einmalig",
   "period-month": "Umlaufzeit Monat",
   "period-year": "Umlaufzeit Jahr",
-  "period-every": "Umlaufzeit {count}",
+  "period-every-months": {
+    "one": "Umlaufzeit {n} Monat",
+    "other": "Umlaufzeit {n} Monate"
+  },
+  "period-every-years": {
+    "one": "Umlaufzeit {n} Jahr",
+    "other": "Umlaufzeit {n} Jahre"
+  },
   "label-due": "fällig",
   "label-last-completed": "zuletzt erledigt",
   "label-snoozed": "zurückgestellt",

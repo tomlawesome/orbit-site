@@ -280,11 +280,25 @@
   "repeat-none": "one-off",
   "repeat-month": "every month",
   "repeat-year": "every year",
-  "repeat-every": "every {count}",
+  "repeat-every-months": {
+    "one": "every {n} month",
+    "other": "every {n} months"
+  },
+  "repeat-every-years": {
+    "one": "every {n} year",
+    "other": "every {n} years"
+  },
   "period-none": "orbital period one-off",
   "period-month": "orbital period month",
   "period-year": "orbital period year",
-  "period-every": "orbital period {count}",
+  "period-every-months": {
+    "one": "orbital period {n} month",
+    "other": "orbital period {n} months"
+  },
+  "period-every-years": {
+    "one": "orbital period {n} year",
+    "other": "orbital period {n} years"
+  },
   "label-due": "due",
   "label-last-completed": "last completed",
   "label-snoozed": "snoozed",

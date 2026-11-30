@@ -276,11 +276,21 @@
   "repeat-none": "1 回のみ",
   "repeat-month": "毎月",
   "repeat-year": "毎年",
-  "repeat-every": "{count}ごと",
+  "repeat-every-months": {
+    "other": "{n} か月ごと"
+  },
+  "repeat-every-years": {
+    "other": "{n} 年ごと"
+  },
   "period-none": "公転周期 1 回のみ",
   "period-month": "公転周期 1 か月",
   "period-year": "公転周期 1 年",
-  "period-every": "公転周期{count}",
+  "period-every-months": {
+    "other": "公転周期{n} か月"
+  },
+  "period-every-years": {
+    "other": "公転周期{n} 年"
+  },
   "label-due": "期日",
   "label-last-completed": "最終完了日",
   "label-snoozed": "スヌーズ",

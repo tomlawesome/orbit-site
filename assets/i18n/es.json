@@ -280,11 +280,25 @@
   "repeat-none": "una sola vez",
   "repeat-month": "cada mes",
   "repeat-year": "cada año",
-  "repeat-every": "cada {count}",
+  "repeat-every-months": {
+    "one": "cada {n} mes",
+    "other": "cada {n} meses"
+  },
+  "repeat-every-years": {
+    "one": "cada {n} año",
+    "other": "cada {n} años"
+  },
   "period-none": "periodo orbital: una sola vez",
   "period-month": "periodo orbital: un mes",
   "period-year": "periodo orbital: un año",
-  "period-every": "periodo orbital: {count}",
+  "period-every-months": {
+    "one": "periodo orbital: {n} mes",
+    "other": "periodo orbital: {n} meses"
+  },
+  "period-every-years": {
+    "one": "periodo orbital: {n} año",
+    "other": "periodo orbital: {n} años"
+  },
   "label-due": "vence",
   "label-last-completed": "completado por última vez",
   "label-snoozed": "pospuesto",

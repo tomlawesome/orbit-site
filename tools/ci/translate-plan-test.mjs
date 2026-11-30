@@ -266,6 +266,6 @@ await T.attempt("P8a committed plan", async () => {
   const code = await runPlan({ root: REPO, args: ["--dry-run"], env: { TRANSLATE_MAX_TOKENS: "100000000" }, log: (l) => lines.push(l) });
   const site = lines.map((l) => /^\s+site\/([\w-]+)\/\d+@\S+\s+(\d+) keys/.exec(l)).filter(Boolean).map((m) => [m[1], Number(m[2])]);
   T.check("P8a the dry run over the committed tree exits 0", code === 0, `exit ${code}`);
-  T.check("P8b it plans catalogue keys for ar alone, and exactly five (docs-answers, callout-documents, reminder-before, month-count, inbox-label)", JSON.stringify(site) === JSON.stringify([["ar", 5]]), JSON.stringify(site));
+  T.check("P8b it plans catalogue keys for ar alone, and exactly nine (docs-answers, callout-documents, reminder-before, month-count, inbox-label; #182's repeat-every-months, repeat-every-years, period-every-months, period-every-years)", JSON.stringify(site) === JSON.stringify([["ar", 9]]), JSON.stringify(site));
 });
 T.done();

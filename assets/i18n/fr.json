@@ -280,11 +280,25 @@
   "repeat-none": "ponctuel",
   "repeat-month": "chaque mois",
   "repeat-year": "chaque année",
-  "repeat-every": "tous les {count}",
+  "repeat-every-months": {
+    "one": "tous les {n} mois",
+    "other": "tous les {n} mois"
+  },
+  "repeat-every-years": {
+    "one": "tous les {n} an",
+    "other": "tous les {n} ans"
+  },
   "period-none": "période orbitale : ponctuelle",
   "period-month": "période orbitale : un mois",
   "period-year": "période orbitale : un an",
-  "period-every": "période orbitale : {count}",
+  "period-every-months": {
+    "one": "période orbitale : {n} mois",
+    "other": "période orbitale : {n} mois"
+  },
+  "period-every-years": {
+    "one": "période orbitale : {n} an",
+    "other": "période orbitale : {n} ans"
+  },
   "label-due": "échéance",
   "label-last-completed": "dernière réalisation",
   "label-snoozed": "reporté",

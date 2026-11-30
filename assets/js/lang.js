@@ -139,13 +139,6 @@ export function dateWords(date, style) {
 export function caps(text) {
   try { return text.toLocaleUpperCase(tagOf()); } catch { return text.toUpperCase(); }
 }
-/* a count of months or of years in the page's language: "6 months", "2 years" (Intl.NumberFormat, a unit, written long) */
-export const monthsCount = (n) => counted(n, { style: "unit", unit: "month", unitDisplay: "long" });
-export const yearsCount = (n) => counted(n, { style: "unit", unit: "year", unitDisplay: "long" });
-/* a browser that cannot write the unit gives the number alone, never an error that stops the demo */
-function counted(n, options) {
-  try { return intl(Intl.NumberFormat, options).format(n); } catch { return intl(Intl.NumberFormat).format(n); }
-}
 /* an amount of pounds with the page's own digit grouping and decimal mark, two decimals ("1,234.50", "1.234,50") */
 export const grouped = (n) => intl(Intl.NumberFormat, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
