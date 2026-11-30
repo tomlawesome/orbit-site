@@ -7,7 +7,7 @@
 import { reduced, seededRng } from "./sky.js";
 import { chore } from "../door/index.js";
 import { createPlaces } from "./places.js";
-import { LANG, site, tr } from "./lang.js";
+import { LANG, site, tr, plural } from "./lang.js";
 import { hash16, sectionText } from "./hash.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -325,8 +325,8 @@ export function createDocs(pad) {
       return;
     }
     if (words.length || group) {
-      const answers = esc(tr(list.length === 1 ? "docs-answer" : "docs-answers", { n: list.length }));
-      const label = words.length ? (group ? esc(tr("docs-answers-in", { answers: tr(list.length === 1 ? "docs-answer" : "docs-answers", { n: list.length }), group })) : answers) : `${esc(group)} · ${list.length}`;
+      const answers = esc(plural("docs-answers", list.length));
+      const label = words.length ? (group ? esc(tr("docs-answers-in", { answers: plural("docs-answers", list.length), group })) : answers) : `${esc(group)} · ${list.length}`;
       results.innerHTML = `<section><h4 style="--c:${group ? GROUPS[group]?.c : ""}"><i></i>${label}${group ? ` <button type="button" class="linkish" data-clear>${said("docs-everywhere")}</button>` : ""}</h4>${list.map((e, i) => entry(e, raw, i)).join("")}</section>`;
       results.querySelector("[data-clear]")?.addEventListener("click", () => { group = null; render(); });
     } else {

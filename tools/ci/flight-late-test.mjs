@@ -120,7 +120,7 @@ async function boot(o = {}) {
 }
 const snap = (w) => ({
   created: w.progs.created(), linked: w.progs.linked(), finished: w.of("note").filter((m) => /flight: shaders compiled in/.test(m.line)).length,
-  ups: w.of("up").map((m) => m.ok), warmed: w.of("warmed").map((m) => ({ id: m.id, ok: m.ok })), deads: w.of("dead").map((m) => m.why), cloneErrors: w.cloneErrors,
+  ups: w.of("up").map((m) => m.ok), warmed: w.of("warmed").map((m) => ({ id: m.id, fields: Object.keys(m).sort() })), deads: w.of("dead").map((m) => m.why), cloneErrors: w.cloneErrors,
 });
 
 async function l1(links) {
@@ -315,14 +315,14 @@ const clean = (s) => s.deads.length === 0 && s.cloneErrors.length === 0;
   const r = run("l2");
   chk("L2 (precondition) before the word nothing is made and the `warm` asked is not answered", r, (r) => [r.before.created === 0 && r.before.linked === 0 && r.before.warmed.length === 0, show(r.before)]);
   chk("L2 `status`: the three are created and linked in the tick of the word", r, (r) => [r.after.created === 3 && r.after.linked === 3 && r.within.first >= 0 && r.within.last <= 100, `created ${r.after.created}, linked ${r.after.linked}, first created ${r.within.first} and last ${r.within.last} ms after the word`]);
-  chk("L2 ... finished (the world says its shaders compiled), and the `warm` is answered with ok true", r, (r) => [r.after.finished === 1 && r.after.warmed.length === 1 && r.after.warmed[0].id === 7 && r.after.warmed[0].ok === true, `finished ${r.after.finished}, warmed ${show(r.after.warmed)}`]);
+  chk("L2 ... finished (the world says its shaders compiled), and the `warm` is answered once, with its id and no `ok` (#162 ALL-F3)", r, (r) => [r.after.finished === 1 && r.after.warmed.length === 1 && r.after.warmed[0].id === 7 && show(r.after.warmed[0].fields) === show(["id", "type"]), `finished ${r.after.finished}, warmed ${show(r.after.warmed)}`]);
   chk("L2 ... `up` unchanged: the one `up { ok: true }`, no `dead`, nothing beyond structured clone", r, (r) => [r.after.ups.length === 1 && r.after.ups[0] === true && clean(r.after), `ups ${show(r.after.ups)}, dead ${show(r.after.deads)}, clone errors ${show(r.after.cloneErrors)}`]);
 }
 {
   const r = run("l3");
   chk("L3 no `status`: nothing is created at 8990 ms after `up`", r, (r) => [r.early.created === 0 && r.early.linked === 0, show(r.early)]);
   chk("L3 ... the three are asked for at STATUS_LATE (9000 ms from the asking; not before 8990, by 9100)", r, (r) => [r.after.created === 3 && r.after.linked === 3 && r.firstAfterUp >= LATE - 10 && r.firstAfterUp <= LATE + 100, `created ${r.after.created}, linked ${r.after.linked}, first ${r.firstAfterUp} ms after up`]);
-  chk("L3 ... and `warm` answers (ok true), `up` unchanged", r, (r) => [r.after.warmed.length === 1 && r.after.warmed[0].ok === true && r.after.ups.length === 1 && clean(r.after), `warmed ${show(r.after.warmed)}, ups ${show(r.after.ups)}`]);
+  chk("L3 ... and `warm` answers (once), `up` unchanged", r, (r) => [r.after.warmed.length === 1 && r.after.ups.length === 1 && clean(r.after), `warmed ${show(r.after.warmed)}, ups ${show(r.after.ups)}`]);
 }
 {
   const r = run("l4");
@@ -340,7 +340,7 @@ for (const how of ["lost", "destroy"]) {
   const what = how === "lost" ? "the context lost" : "`destroy`";
   chk(`L6 ${what} while waiting (precondition): nothing made, a 9000 ms timer waiting`, r, (r) => [r.before.created === 0 && r.before.waiting >= 1, `created ${r.before.created}, 9000 ms timers ${r.before.waiting}`]);
   chk(`L6 ${what} while waiting: no program is created afterwards (not at STATUS_LATE either)`, r, (r) => [r.after.created === 0 && r.after.linked === 0, `created ${r.after.created}, linked ${r.after.linked}`]);
-  chk(`L6 ${what} while waiting: the \`warm\` is answered, with ok false`, r, (r) => [r.after.warmed.length === 1 && r.after.warmed[0].id === 9 && r.after.warmed[0].ok === false, `warmed ${show(r.after.warmed)}`]);
+  chk(`L6 ${what} while waiting: the \`warm\` is still answered, once, with its id (#162 ALL-F3)`, r, (r) => [r.after.warmed.length === 1 && r.after.warmed[0].id === 9, `warmed ${show(r.after.warmed)}`]);
   chk(`L6 ${what} while waiting: no 9000 ms timer is left`, r, (r) => [r.after.waiting === 0, `9000 ms timers ${r.after.waiting}`]);
   if (how === "destroy") chk("L6 `destroy` closes the worker (control)", r, (r) => [r.closed === 1, `close() calls ${r.closed}`]);
 }

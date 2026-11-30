@@ -62,8 +62,9 @@ await T.attempt("T25", async () => {
       : /^assets\/i18n\/en\.(js|json)$/.test(f) || (/^assets\/i18n\/[^/]+\.json$/.test(f) && isBuilt(f.split("/").pop().slice(0, -5))) || /^assets\/(js|door)\//.test(f) || /^(index|404|install)\.html$/.test(f) || (/^[^/]+\/index\.html$/.test(f) && isBuilt(f.split("/")[0]));
     copyTree(base, (f) => !keep(f));
     const en = JSON.parse(read(base, "assets/i18n/en.json"));
-    const plain = Object.keys(en).filter((k) => !/[{<]/.test(en[k]));
-    const holey = Object.keys(en).find((k) => /\{\w+\}/.test(en[k]));
+    /* text keys only: a count's plural entry (#179) is an object */
+    const plain = Object.keys(en).filter((k) => typeof en[k] === "string" && !/[{<]/.test(en[k]));
+    const holey = Object.keys(en).find((k) => typeof en[k] === "string" && /\{\w+\}/.test(en[k]));
     const translated = new Set([plain[0], plain[1], plain[2], holey]);
     put(base, "assets/i18n/xx.json", Object.fromEntries(Object.entries(en).map(([k, v]) => [k, translated.has(k) ? swap(v) : v])));
     if (realLangs.xx) throw new Error("tools/i18n/languages.json: xx is a real language now; pick another made-up code for T25");

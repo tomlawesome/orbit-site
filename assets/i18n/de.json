@@ -221,8 +221,10 @@
   "docs-none-in": "Nichts in {group} erwähnt das. Versuch es mit einem anderen Wort, {everywhere}, oder {ask}.",
   "docs-look-everywhere": "such überall",
   "docs-ask": "frag im Repository nach",
-  "docs-answer": "{n} Antwort",
-  "docs-answers": "{n} Antworten",
+  "docs-answers": {
+    "one": "{n} Antwort",
+    "other": "{n} Antworten"
+  },
   "docs-answers-in": "{answers} in {group}",
   "docs-everywhere": "überall",
   "docs-set-from": "gesetzt aus {source}",
@@ -255,16 +257,24 @@
   "decide": "Entscheiden",
   "tap-again-to-add": "zum Hinzufügen nochmal tippen",
   "tap-again-to-dismiss": "zum Verwerfen nochmal tippen",
-  "inbox-label": "Eingang — {n} wartend",
+  "inbox-label": {
+    "one": "Eingang — {n} wartend",
+    "other": "Eingang — {n} wartend"
+  },
   "found-in-document": "Gefunden in 1 weitergeleiteten Dokument · verlängert sich am {date} · {cost}",
   "sun-label": "{name}, dieser Haushalt",
   "fly-to": "Zu {name} fliegen",
   "body-label": "{title}, {when}",
   "callout-suggestion": "vorgeschlagen · verlängert sich {when} · {cost}",
-  "callout-document": "{n} Dokument",
-  "callout-documents": "{n} Dokumente",
+  "callout-documents": {
+    "one": "{n} Dokument",
+    "other": "{n} Dokumente"
+  },
   "today-line": "HEUTE · {weekday} {date}",
-  "month-count": "{n} im Anflug",
+  "month-count": {
+    "one": "{n} im Anflug",
+    "other": "{n} im Anflug"
+  },
   "horizon-past": "— hinter dem Horizont: nach {month} ist nichts geplant —",
   "horizon-empty": "— noch nichts im Orbit —",
   "repeat-none": "einmalig",
@@ -289,7 +299,10 @@
   "kind-inspection": "Inspektion",
   "kind-renewal": "Verlängerung",
   "kind-expiry": "Ablauf",
-  "reminder-before": "{n} T. vorher",
+  "reminder-before": {
+    "one": "{n} T. vorher",
+    "other": "{n} T. vorher"
+  },
   "value-today": "heute",
   "value-snoozed": "eine Woche, ab der letzten Erinnerung",
   "button-complete": "erledigen",

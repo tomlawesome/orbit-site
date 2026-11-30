@@ -221,8 +221,9 @@
   "docs-none-in": "Tidak ada yang membahas itu di {group}. Coba kata lain, {everywhere}, atau {ask}.",
   "docs-look-everywhere": "cari di semua tempat",
   "docs-ask": "tanyakan di repositori",
-  "docs-answer": "{n} jawaban",
-  "docs-answers": "{n} jawaban",
+  "docs-answers": {
+    "other": "{n} jawaban"
+  },
   "docs-answers-in": "{answers} di {group}",
   "docs-everywhere": "di semua tempat",
   "docs-set-from": "disusun dari {source}",
@@ -255,16 +256,21 @@
   "decide": "Putuskan",
   "tap-again-to-add": "ketuk lagi untuk menambahkan",
   "tap-again-to-dismiss": "ketuk lagi untuk mengabaikan",
-  "inbox-label": "Kotak masuk — {n} menunggu",
+  "inbox-label": {
+    "other": "Kotak masuk — {n} menunggu"
+  },
   "found-in-document": "Ditemukan di 1 dokumen yang diteruskan · diperpanjang {date} · {cost}",
   "sun-label": "{name}, rumah tangga ini",
   "fly-to": "Terbang ke {name}",
   "body-label": "{title}, {when}",
   "callout-suggestion": "disarankan · diperpanjang {when} · {cost}",
-  "callout-document": "{n} dokumen",
-  "callout-documents": "{n} dokumen",
+  "callout-documents": {
+    "other": "{n} dokumen"
+  },
   "today-line": "HARI INI · {weekday} {date}",
-  "month-count": "{n} mendekat",
+  "month-count": {
+    "other": "{n} mendekat"
+  },
   "horizon-past": "— di balik cakrawala: tidak ada yang terjadwal setelah {month} —",
   "horizon-empty": "— belum ada apa pun di orbit —",
   "repeat-none": "sekali saja",
@@ -289,7 +295,9 @@
   "kind-inspection": "inspeksi",
   "kind-renewal": "perpanjangan",
   "kind-expiry": "kedaluwarsa",
-  "reminder-before": "{n} hari sebelumnya",
+  "reminder-before": {
+    "other": "{n} hari sebelumnya"
+  },
   "value-today": "hari ini",
   "value-snoozed": "seminggu, sejak pengingat terakhir",
   "button-complete": "selesaikan",

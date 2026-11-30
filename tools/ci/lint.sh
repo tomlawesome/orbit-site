@@ -48,6 +48,26 @@ for page in index.html de/index.html install.html 404.html tests/index.html; do
     [ -e "$(dirname "$page")/$ref" ] || { echo "   $page -> $ref is missing"; exit 1; }
   done || fail=1
 done
+# and index.html's modulepreload list is the module graph of its entry (#162): every module main.js reaches by a static
+# import or re-export, and no other. Left out on purpose, because they are not in that graph: dynamic import() (planets3d.js,
+# loaded when wanted) and workers (new Worker: draw-worker.js, sun-worker.js, world-worker.js, loaded by their own thread)
+node - <<'PRELOAD_EOF' || fail=1
+const fs = require("fs"), path = require("path");
+const graph = new Set(), todo = ["assets/js/main.js"];
+while (todo.length) {
+  const f = todo.pop();
+  if (graph.has(f)) continue;
+  graph.add(f);
+  const src = fs.readFileSync(f, "utf8");
+  for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;"'()]*?from\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']/g)) {
+    const spec = m[1] || m[2];
+    if (spec.startsWith(".")) todo.push(path.normalize(path.join(path.dirname(f), spec)));
+  }
+}
+const listed = [...fs.readFileSync("index.html", "utf8").matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
+for (const f of [...graph].sort()) if (!listed.includes(f)) { console.log(`   index.html: ${f} is imported by the page's modules but not modulepreloaded`); process.exitCode = 1; }
+for (const f of listed) if (!graph.has(f)) { console.log(`   index.html: ${f} is modulepreloaded but no module of the page imports it`); process.exitCode = 1; }
+PRELOAD_EOF
 fi
 
 if on door; then

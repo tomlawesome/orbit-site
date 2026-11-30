@@ -22,7 +22,7 @@ export const SETTLE = 100;
    3.3 s worker compile ended, and a 10 ms machine was judged off from frames timed in that second. So calm() (what the verdict
    waits for before its first timed frame) stays false this long after any compile or upload ends (worker, page or picture), not SETTLE alone; the verdict's wait stays bounded by QUIET_WAIT (voyage.js) */
 export const WORK_SETTLE = 1000;
-/** the longest a span is held open (COMPILE_WAIT's figure): a shader or program never asked about is taken as done */
+/** the longest a span is held open (COMPILE_WAIT's figure, chores.js: not imported, it would make a cycle; quiet-after-compile-test.mjs checks they are equal, #162): a shader or program never asked about is taken as done */
 export const SPAN_CAP = 5000;
 
 /** @typedef {{ n: number, gen: number }} Busy  n: under way now; gen: a count that rises with every change */

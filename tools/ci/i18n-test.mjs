@@ -23,6 +23,8 @@
  *       address is the one signal left when the browser keeps nothing and sends no referrer): an explicit lang in the
  *       address beats a stored choice and the browser's languages ("en" stays, a built language goes there, anything
  *       else is ignored); with no lang in the address the rule is as before
+ *   PL1-PL10 (#179) plural forms: tn() picks the Arabic forms, English reads as before, fallbacks, the catalogue and script rules refuse a
+ *       malformed plural entry (i18n-check), the migration result, the ja/zh-Hans space rule, the Arabic acceptance once translated
  *
  *   node tools/ci/i18n-test.mjs
  */
@@ -171,7 +173,8 @@ await attempt("P8 script words", async () => {
        not keys, such as "willow", are dropped below, where a key must be in both catalogues) */
     for (const call of read(`assets/js/${f}`).matchAll(/\btr\(([^)]*)\)/g)) for (const m of call[1].matchAll(/"([\w-]+)"/g)) looked.add(m[1]);
   }
-  const gone = [...looked].filter((k) => de && en && de[k] && en[k] && de[k] !== en[k] && page[k] !== de[k]);
+  /* a value is text or, for a count (#179), a plural entry: compared as JSON */
+  const gone = [...looked].filter((k) => de && en && de[k] && en[k] && JSON.stringify(de[k]) !== JSON.stringify(en[k]) && JSON.stringify(page[k]) !== JSON.stringify(de[k]));
   check("P8a every key a script looks up with tr() that German words differently is in the German page's catalogue, in German", looked.size > 0 && !gone.length, `${looked.size} looked up; not in the page's catalogue in German: ${JSON.stringify(gone)}`);
   const ring = ["boiler-service", "car-mot", "home-insurance"].filter((k) => !de || page[k] !== de[k]);
   check("P8b the year-ring's three labels (boiler-service, car-mot, home-insurance) are in the page's catalogue in German", !ring.length, `missing or English: ${JSON.stringify(ring)}`);
@@ -500,10 +503,11 @@ await attempt("M6 data.js", async () => {
 await attempt("M7 catalogue strings", async () => {
   const enJs = read("assets/i18n/en.js");
   for (const [tag, text] of [["inbox label", INBOX_ARIA176], ["suggestion line", FOUND176]]) {
-    const n = Object.values(en).filter((v) => v === text).length;
+    /* a count's wording is a plural entry (#179): its other form is the value, and every form equal to the text is in en.js */
+    const hit = Object.values(en).filter((v) => (v && typeof v === "object" ? v.other : v) === text), n = hit.length;
     check(`M7 en.json has exactly one value equal to the ${tag} ${JSON.stringify(text)}`, n === 1, `${n} found`);
-    const g = enJs.split(`: ${JSON.stringify(text)}`).length - 1;
-    check(`M7 en.js (generated) carries the same ${tag}`, g === 1, `${g} found`);
+    const g = enJs.split(`: ${JSON.stringify(text)}`).length - 1, want = hit[0] && typeof hit[0] === "object" ? Object.values(hit[0]).filter((x) => x === text).length : 1;
+    check(`M7 en.js (generated) carries the same ${tag}`, g === want, `${g} found, ${want} wanted`);
   }
 });
 
@@ -601,7 +605,7 @@ await attempt("N2 catalogue holds the phrases", async () => {
     "snoozed a week", "completed today", "a week, from the last reminder", "Item actions", "attached on acceptance", "nothing in this orbit matches", "add an item",
     "every year", "one-off", "scanned clean", "filed against the item", "A message arrived", "A message from", "renews", "documents", "d before", "nothing scheduled past", "a repeat is never finished"];
   const enJs = read("assets/i18n/en.js");
-  const vals = Object.values(en || {});
+  const vals = Object.values(en || {}).flatMap((v) => (v && typeof v === "object" ? Object.values(v) : [v]));
   const noJson = PHRASES.filter((p) => !vals.some((v) => String(v).includes(p)));
   check("N2a en.json has a value containing each of the demo's English phrases", !noJson.length, noJson.length ? `no value in en.json contains ${JSON.stringify(noJson)}` : `${PHRASES.length} found`);
   const noJs = PHRASES.filter((p) => !enJs.includes(p));
@@ -632,6 +636,195 @@ await attempt("N4 words are text, not markup", async () => {
 await attempt("N5 i18n-check", async () => {
   const r = spawnSync(process.execPath, [at("tools/ci/i18n-check.mjs")], { cwd: ROOT, encoding: "utf8" });
   check("N5 node tools/ci/i18n-check.mjs still exits 0", r.status === 0, `exit ${r.status} ${(r.stdout || r.stderr || "").trim().slice(0, 160)}`);
+});
+
+/* ---- #179 plural forms beyond singular and plural (decision note, section 3, P1-P6, P8, P9, P10) ---- */
+const FIVE = ["docs-answers", "callout-documents", "reminder-before", "month-count", "inbox-label"];
+const OLD = ["docs-answer", "callout-document"];
+const AR = {
+  "callout-documents": { zero: "لا مستندات", one: "مستند واحد", two: "مستندان", few: "{n} مستندات", many: "{n} مستندًا", other: "{n} مستند" },
+  "reminder-before": { zero: "قبل {n} يوم", one: "قبل يوم واحد", two: "قبل يومين", few: "قبل {n} أيام", many: "قبل {n} يومًا", other: "قبل {n} يوم" },
+};
+const langUrl = pathToFileURL(at("assets/js/lang.js")).href;
+const tnOf = async (tag) => { const m = await import(`${langUrl}${tag ? `?${tag}` : ""}`); if (typeof m.tn !== "function") throw new Error("assets/js/lang.js does not export tn"); return m; };
+
+await attempt("PL1 arabic forms", async () => {
+  const { tn } = await tnOf();
+  const table = [[0, "لا مستندات", "قبل 0 يوم"], [1, "مستند واحد", "قبل يوم واحد"], [2, "مستندان", "قبل يومين"], [3, "3 مستندات", "قبل 3 أيام"], [11, "11 مستندًا", "قبل 11 يومًا"], [100, "100 مستند", "قبل 100 يوم"]];
+  for (const [n, docs, before] of table) {
+    const got = [tn(AR, "ar", "callout-documents", n), tn(AR, "ar", "reminder-before", n)];
+    check(`PL1 ar n=${n}: callout-documents and reminder-before pick the form for that number`, got[0] === docs && got[1] === before, JSON.stringify(got));
+  }
+  const few = [7, 10, 103].every((n) => tn(AR, "ar", "callout-documents", n) === `${n} مستندات`), many = tn(AR, "ar", "callout-documents", 99) === "99 مستندًا", other = [101, 102].every((n) => tn(AR, "ar", "callout-documents", n) === `${n} مستند`);
+  check("PL1b 7, 10 and 103 give few, 99 gives many, 101 and 102 give other", few && many && other, `${few} ${many} ${other}`);
+});
+
+await attempt("PL2 english unchanged", async () => {
+  const { tn } = await tnOf();
+  const want = [["docs-answers", [[0, "0 answers"], [1, "1 answer"], [2, "2 answers"], [17, "17 answers"]]], ["callout-documents", [[1, "1 document"], [2, "2 documents"]]],
+    ["reminder-before", [[1, "1d before"], [14, "14d before"], [21, "21d before"]]], ["month-count", [[0, "0 approaching"], [1, "1 approaching"], [3, "3 approaching"]]], ["inbox-label", [[1, "Inbox — 1 waiting"], [2, "Inbox — 2 waiting"]]]];
+  const bad = [];
+  for (const [key, rows] of want) for (const [n, text] of rows) { const got = tn({}, "en-GB", key, n); if (got !== text) bad.push(`${key}@${n}: ${JSON.stringify(got)}`); }
+  check("PL2a with an empty catalogue and en-GB every converted key reads as it did before", !bad.length, JSON.stringify(bad.slice(0, 4)));
+  const en2 = json("assets/i18n/en.json");
+  const shaped = FIVE.filter((k) => !(en2[k] && typeof en2[k] === "object" && !Array.isArray(en2[k]) && Object.keys(en2[k]).sort().join() === "one,other" && /\{n\}/.test(en2[k].other) && en2[k].one))
+    .concat(OLD.filter((k) => k in en2));
+  check("PL2b en.json holds the five keys as {one, other} entries (other carries {n}) and no longer docs-answer or callout-document", !shaped.length, JSON.stringify(shaped));
+});
+
+await attempt("PL3 fallbacks", async () => {
+  const { tn, t, tr } = await tnOf();
+  const en3 = json("assets/i18n/en.json");
+  check("PL3a a catalogue lacking the key gives English forms by English rules", tn({}, "ar", "callout-documents", 2) === "2 documents", String(tn({}, "ar", "callout-documents", 2)));
+  check("PL3b an entry equal to English's, on fr, reads by English rules: 0 is plural", tn({ "docs-answers": en3["docs-answers"] }, "fr", "docs-answers", 0) === "0 answers", String(tn({ "docs-answers": en3["docs-answers"] }, "fr", "docs-answers", 0)));
+  const FR = { "docs-answers": { one: "{n} réponse", other: "{n} réponses" } };
+  const got = [1000000, 0, 1, 2].map((n) => tn(FR, "fr", "docs-answers", n));
+  check("PL3c a missing category falls to other; fr reads 0 with its one form", got.join("|") === "1000000 réponses|0 réponse|1 réponse|2 réponses", got.join("|"));
+  let odd; try { odd = tn(FR, "xx-not-a-language-tag!!", "docs-answers", 1); } catch (e) { odd = `threw ${e.message}`; }
+  check("PL3d a language tag the runtime does not know gives the other form and does not throw", odd === "1 réponses", String(odd));
+  const asString = [t(en3, "callout-documents"), tr("callout-documents")];
+  check("PL3e t() and tr() on a plural key return one of its forms, never [object Object]", asString.every((s) => typeof s === "string" && !/object/i.test(s) && /document/.test(s)),JSON.stringify(asString));
+  check("PL3f other holes are filled", tn({ x: { other: "{n} of {total}" } }, "en", "x", 4, { total: 9 }) === "4 of 9", String(tn({ x: { other: "{n} of {total}" } }, "en", "x", 4, { total: 9 })));
+  globalThis.document = { documentElement: { lang: "ar", dir: "rtl" }, dir: "rtl", baseURI: "https://example.test/ar/", getElementById: () => null };
+  try {
+    const rtl = await tnOf("pl179rtl");
+    const s = rtl.tn({ "callout-documents": AR["callout-documents"] }, "ar", "callout-documents", 11);
+    check("PL3g on a right-to-left page the number is isolated (U+2068 ... U+2069)", s === "⁨11⁩ مستندًا", JSON.stringify(s));
+  } finally { delete globalThis.document; }
+});
+
+/* the catalogue rules through `i18n-check --catalogues <dir>`: the committed ar, de, fr, ja and their state, minus the keys this change converts,
+   plus the entries a case sets (a key the catalogue lacks and the state has no hash for is pending, which the check allows) */
+const tmpRoot = (await import("node:os")).tmpdir();
+const { mkdtempSync, mkdirSync, rmSync, writeFileSync, cpSync } = await import("node:fs");
+const catDir = (edits) => {
+  const d = mkdtempSync(join(tmpRoot, "pl179-"));
+  for (const [lang, set] of Object.entries(edits)) {
+    const cat = json(`assets/i18n/${lang}.json`), st = json(`tools/i18n/state/${lang}.json`);
+    for (const k of [...FIVE, ...OLD]) { delete cat[k]; delete st.catalogue[k]; }
+    st.kept = (st.kept || []).filter((k) => !FIVE.includes(k) && !OLD.includes(k));
+    for (const [k, v] of Object.entries(set)) { cat[k] = v; st.catalogue[k] = "0123456789abcdef"; }
+    mkdirSync(join(d, "assets/i18n"), { recursive: true }); mkdirSync(join(d, "tools/i18n/state"), { recursive: true });
+    writeFileSync(join(d, `assets/i18n/${lang}.json`), JSON.stringify(cat)); writeFileSync(join(d, `tools/i18n/state/${lang}.json`), JSON.stringify(st));
+  }
+  return d;
+};
+const checkCats = (edits) => { const d = catDir(edits); try { const r = spawnSync(process.execPath, [at("tools/ci/i18n-check.mjs"), "--catalogues", d], { cwd: ROOT, encoding: "utf8" }); return { status: r.status, text: `${r.stdout}${r.stderr}` }; } finally { rmSync(d, { recursive: true, force: true }); } };
+const CD = "callout-documents", ARG = AR[CD];
+const without = (o, k) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k));
+
+await attempt("PL5 catalogue rules", async () => {
+  const control = checkCats({ ar: AR });
+  check("PL5a the control: the fixture ar entries ({n} absent in zero, one, two) are accepted", control.status === 0, `exit ${control.status}: ${control.text.trim().slice(0, 160)}`);
+  const refuse = (name, edits, want) => {
+    if (control.status !== 0) return check(name, false, "the control (PL5a) does not pass, so this refusal proves nothing");
+    const r = checkCats(edits);
+    check(name, r.status === 1 && want.test(r.text), `exit ${r.status}, want 1 naming ${want}; got ${r.text.trim().slice(0, 200).replace(/\n/g, " | ")}`);
+  };
+  const accept = (name, edits) => { const r = checkCats(edits); check(name, r.status === 0, `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`); };
+  refuse("PL5b ar: a string where English has a plural entry is refused", { ar: { [CD]: "{n} مستندات" } }, /ar\.json[^\n]*callout-documents/);
+  for (const c of ["zero", "one", "two", "few", "many", "other"]) refuse(`PL5c ar: no "${c}" form is refused, the form named`, { ar: { [CD]: without(ARG, c) } }, new RegExp(`ar\\.json[^\\n]*callout-documents[^\\n]*${c}`));
+  refuse("PL5d ar: an unknown property (plenty) is refused", { ar: { [CD]: { ...ARG, plenty: "{n} x" } } }, /ar\.json[^\n]*callout-documents[^\n]*plenty/);
+  for (const [what, v] of [["an empty string", ""], ["a number", 3], ["null", null]]) refuse(`PL5e ar: ${what} as the few form is refused`, { ar: { [CD]: { ...ARG, few: v } } }, /ar\.json[^\n]*callout-documents[^\n]*few/);
+  for (const c of ["few", "many", "other"]) refuse(`PL5f ar: {n} missing from ${c} is refused`, { ar: { [CD]: { ...ARG, [c]: "مستندات" } } }, new RegExp(`ar\\.json[^\\n]*callout-documents[^\\n]*${c}`));
+  refuse("PL5g ar: a hole English lacks ({count}) in few is refused", { ar: { [CD]: { ...ARG, few: "{n} {count} مستندات" } } }, /ar\.json[^\n]*callout-documents[^\n]*few/);
+  refuse("PL5h de: a two form is refused (not a category German uses)", { de: { [CD]: { one: "{n} Dokument", two: "{n} Dokumente", other: "{n} Dokumente" } } }, /de\.json[^\n]*callout-documents[^\n]*two/);
+  refuse("PL5i de: an array is refused", { de: { [CD]: ["{n} Dokument", "{n} Dokumente"] } }, /de\.json[^\n]*callout-documents/);
+  refuse("PL5j de: an object where English has a string is refused", { de: { "docs-answers-in": { one: "{answers} in {group}", other: "{answers} in {group}" } } }, /de\.json[^\n]*docs-answers-in/);
+  refuse("PL5k fr: one without {n} is refused (its one covers 0 and 1, so it is not a single number)", { fr: { [CD]: { one: "un document", other: "{n} documents" } } }, /fr\.json[^\n]*callout-documents[^\n]*one/);
+  refuse("PL5l ja: other without {n} is refused", { ja: { [CD]: { other: "ドキュメント" } } }, /ja\.json[^\n]*callout-documents[^\n]*other/);
+  refuse("PL5m ja: a one form is refused (Japanese has only other)", { ja: { [CD]: { one: "{n} 件", other: "{n} 件" } } }, /ja\.json[^\n]*callout-documents[^\n]*one/);
+  if (control.status === 0) {
+    accept("PL5n fr: one and other, with or without many, are accepted", { fr: { [CD]: { one: "{n} document", other: "{n} documents" }, "reminder-before": { one: "{n}j avant", other: "{n}j avant", many: "{n}j avant" } } });
+    accept("PL5o ja: other alone is accepted, with a space between {n} and the Japanese text", { ja: { [CD]: { other: "{n} 件の書類" } } });
+    accept("PL5p de: one may leave {n} out (a single-number category in German)", { de: { [CD]: { one: "ein Dokument", other: "{n} Dokumente" } } });
+  } else for (const n of ["PL5n", "PL5o", "PL5p"]) check(`${n} accepted shapes`, false, "the control (PL5a) does not pass");
+});
+
+await attempt("PL6 english and scripts", async () => {
+  const { readdirSync: ls, statSync, readFileSync: rf } = await import("node:fs");
+  const base = mkdtempSync(join(tmpRoot, "pl179-tree-"));
+  /* what i18n-check reads, copied as translate-lint-test T25 does */
+  const walk = (rel) => ls(at(rel)).flatMap((f) => { const p = `${rel}/${f}`; return statSync(at(p)).isDirectory() ? (f === "node_modules" || f === "docs" ? [] : walk(p)) : [p]; });
+  const files = [...walk("tools").filter((f) => /^tools\/[^/]+\.mjs$|^tools\/i18n\/|^tools\/ci\/i18n-check\.mjs$/.test(f)), ...walk("assets/js"), ...walk("assets/door"), ...walk("assets/i18n").filter((f) => /\.(js|json)$/.test(f)), "index.html", "404.html", "install.html",
+    ...Object.keys(LANGS).filter((k) => LANGS[k].built).map((k) => `${k}/index.html`)];
+  const put = (d, p, v) => { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), v); };
+  for (const f of new Set(files)) if (existsSync(at(f))) put(base, f, rf(at(f)));
+  put(base, "tools/i18n/languages.json", rf(at("tools/i18n/languages.json")));
+  for (const k of Object.keys(LANGS)) if (existsSync(at(`tools/i18n/state/${k}.json`))) put(base, `tools/i18n/state/${k}.json`, rf(at(`tools/i18n/state/${k}.json`)));
+  const run = (mutate) => {
+    const d = mkdtempSync(join(tmpRoot, "pl179-run-"));
+    try { cpSync(base, d, { recursive: true }); mutate(d); const r = spawnSync(process.execPath, ["tools/ci/i18n-check.mjs"], { cwd: d, encoding: "utf8" }); return { status: r.status, text: `${r.stdout}${r.stderr}` }; } finally { rmSync(d, { recursive: true, force: true }); }
+  };
+  const editEn = (fn) => (d) => { const p = join(d, "assets/i18n/en.json"), j = JSON.parse(rf(p, "utf8")); fn(j); writeFileSync(p, JSON.stringify(j)); };
+  try {
+    const control = run(() => {});
+    check("PL6a the committed tree passes the whole check", control.status === 0, `exit ${control.status}: ${control.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    const refuse = (name, mutate, want) => {
+      if (control.status !== 0) return check(name, false, "the control (PL6a) does not pass, so this refusal proves nothing");
+      const r = run(mutate);
+      check(name, r.status === 1 && want.test(r.text), `exit ${r.status}, want 1 naming ${want}; got ${r.text.trim().slice(0, 200).replace(/\n/g, " | ")}`);
+    };
+    refuse("PL6b an en.json string holding {n} is refused, en.json and the key named", editEn((j) => { j["docs-answers-in"] = "{answers} in {group} {n}"; }), /\ben\.json[^\n]*docs-answers-in/);
+    refuse("PL6c a plural entry in en.json whose other lacks {n} is refused", editEn((j) => { j[CD] = { one: "{n} document", other: "documents" }; }), /\ben\.json[^\n]*callout-documents/);
+    refuse("PL6d a plural entry in en.json without a one form is refused", editEn((j) => { j[CD] = { other: "{n} documents" }; }), /\ben\.json[^\n]*callout-documents[^\n]*one/);
+    refuse("PL6e a script calling tr() on a plural key is refused", (d) => put(d, "assets/js/zz-plural-a.js", 'import { tr } from "./lang.js";\nexport const x = tr("callout-documents");\n'), /callout-documents/);
+    refuse("PL6f a script calling plural() on a string key is refused", (d) => put(d, "assets/js/zz-plural-b.js", 'import { plural } from "./lang.js";\nexport const x = plural("docs-answers-in", 2);\n'), /docs-answers-in/);
+    refuse("PL6g a script calling plural() on a key not in en.json is refused", (d) => put(d, "assets/js/zz-plural-c.js", 'import { plural } from "./lang.js";\nexport const x = plural("zz-no-such-key", 2);\n'), /zz-no-such-key/);
+    refuse("PL6h index.html naming a plural key in data-i18n is refused", (d) => put(d, "index.html", rf(join(d, "index.html"), "utf8").replace("</body>", '<span data-i18n="callout-documents">{n} documents</span></body>')), /callout-documents/);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+await attempt("PL8 migration result", async () => {
+  const gone = [], shape = [];
+  for (const lang of builtKeys) {
+    const cat = json(`assets/i18n/${lang}.json`), st = json(`tools/i18n/state/${lang}.json`);
+    for (const k of OLD) if (k in cat || k in st.catalogue) gone.push(`${lang}:${k}`);
+    const want = lang === "ar" ? null : ["de", "es", "fr", "pt"].includes(lang) ? ["one", "other"] : ["other"];
+    for (const k of ["docs-answers", CD]) {
+      const v = cat[k];
+      if (lang === "ar") { if (v !== undefined && !(v && typeof v === "object" && ["zero", "one", "two", "few", "many", "other"].every((c) => typeof v[c] === "string"))) shape.push(`${lang}:${k}`); continue; }
+      if (!v || typeof v !== "object" || !want.every((c) => typeof v[c] === "string" && v[c])) shape.push(`${lang}:${k}`);
+    }
+    for (const k of ["reminder-before", "month-count", "inbox-label"]) {
+      const v = cat[k];
+      if (lang === "ar") { if (v !== undefined && typeof v !== "object") shape.push(`${lang}:${k}`); continue; }
+      if (!v || typeof v !== "object" || (want.includes("one") && v.one !== v.other)) shape.push(`${lang}:${k}`);
+    }
+  }
+  check("PL8a no catalogue or state holds docs-answer or callout-document", !gone.length, JSON.stringify(gone));
+  check("PL8b de/es/fr/pt hold one and other, id/ja/zh-Hans other; the three string keys hold the old text in every form; ar has all six forms or the key is still pending", !shape.length, JSON.stringify(shape.slice(0, 6)));
+});
+
+await attempt("PL9 cjk space", async () => {
+  const HOLES = "when|date|month|weekday|count", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
+  const after = new RegExp(`\\{(?:${HOLES})\\}[ \\t\\u00a0]+${CJK}`, "u"), before = new RegExp(`${CJK}[ \\t\\u00a0]+\\{(?:${HOLES})\\}`, "u");
+  const ja = json("assets/i18n/ja.json"), zh = json("assets/i18n/zh-Hans.json");
+  const forms = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).filter((x) => typeof x === "string") : []);
+  const bad = [];
+  for (const [lang, cat] of [["ja", ja], ["zh-Hans", zh]]) for (const [k, v] of Object.entries(cat)) for (const s of forms(v)) if (after.test(s) || before.test(s)) bad.push(`${lang}:${k}`);
+  check("PL9a no committed ja or zh-Hans value has a space between a word-filled hole and CJK text", !bad.length, `${bad.length}: ${JSON.stringify(bad.slice(0, 5))}`);
+  const { t } = await import(pathToFileURL(at("assets/js/lang.js")).href);
+  const line = t(ja, "callout-suggestion", { when: "51日後", cost: "¥980" });
+  check("PL9b ja callout-suggestion filled with 51日後 reads 51日後に更新 with no space", typeof line === "string" && line.includes("51日後に更新"), JSON.stringify(line));
+  const k = "callout-suggestion", spaced = "提案 · {when} に更新 · {cost}", tight = "提案 · {when}に更新 · {cost}";
+  const control = checkCats({ ja: { [k]: tight } });
+  check("PL9c the unspaced ja value is accepted", control.status === 0, `exit ${control.status}: ${control.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  for (const lang of ["ja", "zh-Hans"]) { const r = checkCats({ [lang]: { [k]: spaced } }); check(`PL9d ${lang}: "{when} に更新" is refused, the key named`, control.status === 0 && r.status === 1 && new RegExp(`${lang}\\.json[^\\n]*${k}`).test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 140).replace(/\n/g, " | ")}`); }
+  const de = checkCats({ de: { [k]: spaced } });
+  check("PL9e the same spaced text in de.json is not refused for it", control.status === 0 && de.status === 0, `exit ${de.status}: ${de.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const note = "inbox-filed-note", okNote = checkCats({ ja: { [note]: "{file} を追加 · {date}" } }), badNote = checkCats({ ja: { [note]: "{file} · {date} に追加" } });
+  check("PL9f a space beside {file} (Latin-filled) is accepted; one beside {date} is refused", control.status === 0 && okNote.status === 0 && badNote.status === 1, `ok ${okNote.status}, bad ${badNote.status}`);
+});
+
+await attempt("PL10 arabic after the translate run", async () => {
+  const ar = json("assets/i18n/ar.json");
+  if (!(CD in ar) && !("reminder-before" in ar)) return check("PL10 acceptance waits for the Arabic translate run (the five keys are pending in ar.json)", true, "pending");
+  const { tn } = await tnOf();
+  const num = (s, n) => s.replace(String(n), "{n}");
+  const rb = [3, 7, 11].map((n) => tn(ar, "ar", "reminder-before", n)), cd = [2, 3, 11].map((n) => tn(ar, "ar", CD, n));
+  check("PL10a reminder-before at 7 contains أيام; at 3 and at 11 the forms differ beyond the number", rb[1].includes("أيام") && num(rb[0], 3) !== num(rb[2], 11), JSON.stringify(rb));
+  check("PL10b callout-documents at 2 and at 11 each differ from the form at 3 beyond the number", num(cd[0], 2) !== num(cd[1], 3) && num(cd[2], 11) !== num(cd[1], 3), JSON.stringify(cd));
 });
 
 process.exit(failed ? 1 : 0);
