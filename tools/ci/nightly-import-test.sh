@@ -1656,6 +1656,9 @@ import hashlib, json, os, sys, zipfile
 out, sc = sys.argv[1:3]
 REG = 0o100644
 def h16(s): return hashlib.sha256(s.encode('utf-8')).hexdigest()[:16]
+# a catalogue value as the job fingerprints it (sourceText, tools/i18n/lib.mjs): text itself; a plural entry its
+# [category, text] pairs in the fixed CLDR order, as compact JSON
+def src(v): return json.dumps([[c, v[c]] for c in ('zero', 'one', 'two', 'few', 'many', 'other') if c in v], separators=(',', ':'), ensure_ascii=False) if isinstance(v, dict) else v
 def dump(o): return json.dumps(o, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
 srcs = json.load(open('tools/docs-sources.json'))
 idx = json.load(open('assets/docs/index.json'))
@@ -1680,7 +1683,7 @@ for n, s in enumerate(srcs):
     entries.append(q)
 files['assets/docs-i18n/de/index.json'] = dump({'generated': idx['generated'], 'sources': entries})
 files['assets/i18n/de.json'] = dump(en)
-files['tools/i18n/state/de.json'] = dump({'catalogue': {k: h16(v) for k, v in en.items()}, 'kept': list(en.keys())})
+files['tools/i18n/state/de.json'] = dump({'catalogue': {k: h16(src(v)) for k, v in en.items()}, 'kept': list(en.keys())})
 files['translate-report.json'] = dump({'summary': 'de: 0 translated, 0 unchanged, %d kept' % len(en), 'languages': {'de': {'translated': 0, 'unchanged': 0, 'kept': len(en)}}})
 extra = {
     'tr-en': ('assets/i18n/en.json', dump(en)),

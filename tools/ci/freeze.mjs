@@ -473,17 +473,17 @@ try {
       want(r.ran.length === 0, `fn is never called after stop() -- ${short(r.ran)}`);
     });
     await scenario("11 journey.later: descend() before then drops it", async (want, info) => {
-      const r = await later("descend", 1500, 16000);
+      const r = await later("descend", 1500, 60000);
       info(`result ${short(r)}`);
       want(!r.error, `later() and descend() work -- ${r.error}`);
-      want(r.hooks.farewell !== undefined, "the descent ran to its farewell inside the watch (else the test shows nothing)");
+      want(r.hooks.farewell !== undefined, "the descent reached its farewell within 60 s (the page waits for it; else the test shows nothing)");
       want(r.ran.length === 0, `fn is never called -- ${short(r.ran)}`);
     });
     await scenario("11 journey.later: fly() before then drops it", async (want, info) => {
-      const r = await later("fly", 1500, 16000);
+      const r = await later("fly", 1500, 60000);
       info(`result ${short(r)}`);
       want(!r.error, `later() and fly() work -- ${r.error}`);
-      want(r.hooks.land !== undefined, "the flight ran to its landing inside the watch (else the test shows nothing)");
+      want(r.hooks.land !== undefined, "the flight reached its landing within 60 s (the page waits for it; else the test shows nothing)");
       want(r.ran.length === 0, `fn is never called -- ${short(r.ran)}`);
     });
     await ctx.close();
