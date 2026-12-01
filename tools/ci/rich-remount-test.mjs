@@ -17,6 +17,7 @@
  *   remount   journey A warm, ask, settle; A.destroy(); journey B warm, ask: the promise is not A's, and at least one
  *             program is linked (and one shader compiled) on the context after B's ask
  */
+import { dimsOfPath, unplace } from "./map-sizes-lib.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -85,8 +86,9 @@ if (process.argv[2] === "--child") {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 };
   globalThis.Path2D = class { constructor() { return any(); } };
   globalThis.ImageData = class { constructor() { this.probe = true; } };
-  globalThis.createImageBitmap = async (src) => ({ width: 64, height: 64, probe: !!src.probe, close() {} });
-  globalThis.fetch = async () => ({ ok: true, blob: async () => ({ size: 1 }) });
+  /* (a map's bitmap has its file's size: upload.js refuses a size that is not its level's, #162) */
+  globalThis.createImageBitmap = async (src) => { const d = src.path && dimsOfPath(src.path); return { width: d ? d[0] : 64, height: d ? d[1] : 64, probe: !!src.probe, close() {} }; };
+  globalThis.fetch = async (url) => ({ ok: true, blob: async () => ({ size: 1, path: unplace(url) }) });
   console.info = () => {}; console.warn = () => {};
 
   const hostCanvas = () => ({ width: 300, height: 150, style: {}, parentNode: { insertBefore() {} }, getContext: () => any(), addEventListener() {}, removeEventListener() {}, setAttribute() {} });

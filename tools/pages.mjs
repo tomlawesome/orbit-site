@@ -16,7 +16,8 @@
  *   - every path to the site's files (src, href, data-href: assets/…, sw.js) one up, to the root's; a link to "./"
  *     stays this language's own landing. No <base>: it would turn every #link into a link to the root
  *   - the words the site's scripts write, as <script type="application/json" id="i18n"> (assets/js/lang.js reads it):
- *     every key of the catalogue no element of the page names, and every key a script names (tr() reads only this)
+ *     every key of the catalogue no element of the page names, and every key a script names (tr() and plural() read only
+ *     this; a plural key's value is its object of plural category to text, as the catalogue holds it)
  * and assets/i18n/en.js, the English catalogue as a module for lang.js (a JSON module would need a newer browser).
  *
  *   node tools/pages.mjs            writes de/index.html (each language's) and assets/i18n/en.js
@@ -90,9 +91,16 @@ const scriptKeys = () => {
 };
 
 /* index.html in a language, from its catalogue */
-export function build(indexHtml, catalogue, lang) {
+export function build(indexHtml, catalogue, lang, en = JSON.parse(readFileSync(join(ROOT, "assets/i18n/en.json"), "utf8"))) {
   const cat = catalogue || {};
-  const need = (key) => { if (!Object.hasOwn(cat, key)) throw new Error(`${lang}.json has no "${key}"`); return cat[key]; };
+  /* a key the catalogue lacks is pending translation (#159 D-F1, decision 12a): the page carries its English */
+  const need = (key) => {
+    const v = Object.hasOwn(cat, key) ? cat[key] : Object.hasOwn(en, key) ? en[key] : undefined;
+    if (v === undefined) throw new Error(`${lang}.json has no "${key}", and nor has en.json`);
+    /* a count's wording (a plural entry, #179) is written by a script, which has the number; markup has none */
+    if (typeof v !== "string") throw new Error(`"${key}" is a plural entry: markup (data-i18n) cannot name it, a script writes it with plural()`);
+    return v;
+  };
   let html = indexHtml;
   /* the root's auto-lang script, and its hash in the policy */
   const auto = /\n[ \t]*<!-- auto-lang:[\s\S]*?-->\n[ \t]*<script>([\s\S]*?)<\/script>/.exec(html);
@@ -103,8 +111,10 @@ export function build(indexHtml, catalogue, lang) {
   html = html.replace(tpl[0], "");
   const notice = tpl[1].replace(/<p data-ai-notice>/, '<p class="ai-notice">');
   html = html.replace(/<!-- ai-notice -->/g, notice);
-  html = html.replace(/\sdata-translated-only hidden/g, "");
-  html = html.replace(/<html lang="[^"]*"/, `<html lang="${lang}"`);
+  /* the docs "not translated" lines keep `hidden` and data-translated-only: pads.js un-hides one only when the docs are English (#159 ALL-F3) */
+  /* a right-to-left language (languages.json "dir") marks <html>; no other page carries a dir (#173) */
+  const dir = allLanguages()[lang]?.dir;
+  html = html.replace(/<html lang="[^"]*"/, `<html lang="${lang}"${dir ? ` dir="${dir}"` : ""}`);
   html = html.replace(/(\n([ \t]*)<meta name="viewport"[^>]*>)/, `$1\n$2<meta name="robots" content="noindex" />`);
   /* attributes first (a text's own inline tags then carry theirs translated), then texts, last first */
   html = html.replace(/<[a-zA-Z][\w-]*\b[^>]*\sdata-i18n-attr="([^"]+)"[^>]*>/g, (tag, v) => {
@@ -115,7 +125,7 @@ export function build(indexHtml, catalogue, lang) {
   /* the dusk's words, through the door's own setting */
   html = doorBlocks(html, { "dusk-said": need("dusk-said"), "dusk-sub": need("dusk-sub") });
   /* each language link: that language's page from this folder */
-  html = html.replace(/<a data-lang="([a-z-]+)" href="[^"]*"([^>]*)>/g, (_, to, rest) => {
+  html = html.replace(/<a data-lang="([A-Za-z-]+)" href="[^"]*"([^>]*)>/g, (_, to, rest) => {
     const href = to === lang ? "./" : to === "en" ? "../" : `../${to}/`;
     rest = rest.replace(/\saria-current="page"/, "");
     return `<a data-lang="${to}" href="${href}"${rest}${to === lang ? ' aria-current="page"' : ""}>`;

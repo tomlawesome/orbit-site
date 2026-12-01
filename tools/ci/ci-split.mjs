@@ -740,8 +740,9 @@ if (isObj(doc.default) && (Object.hasOwn(doc.default, "services") || (isObj(expa
 const read = (p) => (fs.existsSync(at(p)) ? fs.readFileSync(at(p), "utf8") : null);
 // Release readiness (#156): `release_readiness` runs only on a merge request from dev into main (that rule, then
 // `when: never`, so no other pipeline gets it), and every other job waits for it, by stage or by an optional need.
-// A job with an empty `needs` would start beside it, so none has one but the two secret scans' `private-details`
-// and `scan:gitleaks` (cheap; judged by nothing the readiness depends on) and translate_docs, which the check
+// A job with an empty `needs` would start beside it, so none has one but `private-details` (cheap; judged by
+// nothing the readiness depends on) and translate_docs. `scan:gitleaks` has no `needs` and waits by stage, as
+// .gitlab-ci.yml says; it is only exempt from the empty-needs check below. translate_docs is one the check
 // above holds to `needs: []` itself (a need on another job could bring a dotenv report into the job with the key;
 // it never runs on a merge request).
 const READY_RULES = [`$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"`];

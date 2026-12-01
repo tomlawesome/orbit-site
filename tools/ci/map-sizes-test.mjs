@@ -395,7 +395,55 @@ const CASES = {
     await settle(b);
     return { first, askedBefore: before, askedAll: b.asked.filter((a) => a.path === first).length, sum: summarise(b.page), landed: allLanded(b), ...common(b) };
   },
+
+  /* #162 W0-F1: uploadSized called directly (4 sizes up to 4096x2048 for the wrong-size cases, 3 up to 2048x1024 for the ease cases) */
+  async jump() { return direct({ sizes: S3, jump: true }); },
+  async flightEase() { return direct({ sizes: S3 }); },
+  async jumpFail() { return direct({ sizes: S3, jump: true, refuse: (u) => u === S3[0][2] }); },
+  /* #162 ALL-R2 */
+  async wrongLarge() { return direct({ sizes: S4, actual: { [S4[2][2]]: [2048, 1024] } }); },
+  async wrongSmall() { return direct({ sizes: S4, actual: { [S4[2][2]]: [512, 256] } }); },
+  async chainOdd() { return direct({ sizes: [S4[0], S4[1], [1000, 500, "s/1000.webp"], S4[3]] }); },
+  async wrongSmallest() { return direct({ sizes: S4, actual: { [S4[3][2]]: [256, 128] } }); },
+  async rightSizes() { return direct({ sizes: S4 }); },
 };
+
+/* sizes as [w, h, url], largest first */
+const S3 = [[2048, 1024, "s/2048.webp"], [1024, 512, "s/1024.webp"], [512, 256, "s/512.webp"]];
+const S4 = [[4096, 2048, "s/4096.webp"], [2048, 1024, "s/2048.webp"], [1024, 512, "s/1024.webp"], [512, 256, "s/512.webp"]];
+/* o: { sizes, jump, refuse(url), actual: { url: [w, h] } } -> what a caller sees of uploadSized on the stub context */
+async function direct(o) {
+  const page = installPage(), clock = installClock();
+  installBitmaps();
+  const warns = [];
+  console.warn = (...a) => { warns.push(a.map((x) => (x instanceof Error ? x.message : String(x))).join(" ")); };
+  (await import("../../assets/door/chores.js")).openChores();
+  const up = await import("../../assets/door/upload.js");
+  const asked = [], made = [];
+  const decode = async (url) => {
+    asked.push(url);
+    if (o.refuse?.(url)) throw new Error("the network dropped");
+    const [w, h] = o.actual?.[url] ?? o.sizes.find((z) => z[2] === url).slice(0, 2);
+    const b = { width: w, height: h, path: url, map: true, closed: false, close() { this.closed = true; } };
+    made.push(b);
+    return b;
+  };
+  const u = up.uploadSized(page.gl, o.sizes.map(([w, h, url]) => ({ url, w, h })), { decode, name: "earth-lights", ...(o.jump ? { jump: true } : {}) });
+  let tex = null, firstError = null, doneAt = null;
+  u.first.then((t) => { tex = t; }, (e) => { firstError = String(e && e.message); });
+  u.more().then(() => { doneAt = clock.now(); }, (e) => { doneAt = "rejected: " + String(e && e.message); });
+  await clock.advance(8000, () => doneAt !== null);
+  const before = page.gpu.length;
+  up.easeLevels(page.gl);
+  const easeSets = page.gpu.length - before;
+  const lods = page.gpu.filter((e) => e.k === "param" && e.pname === LOD && e.texture === tex).map((e) => e.value);
+  return {
+    doneAt, textured: !!tex, firstError, asked, warns, easeSets, lods,
+    closed: made.map((b) => [b.path, b.closed]),
+    levels: [...new Set(page.gpu.filter((e) => (e.k === "img" || e.k === "sub") && !e.probe).map((e) => e.level))].sort(),
+    created: page.createdTextures.length, deleted: page.deletedTextures.length,
+  };
+}
 
 /* P4: the tops asked for, on a screen */
 async function fetchedTops(screen) {
@@ -671,7 +719,7 @@ const mapAsks = (r) => (r.asked || []).filter((a) => isMapPath(a.path));
     const bad = [];
     for (const k of KEYS) {
       const chain = chainOf(k, PHONE.W, PHONE.dpr).chain;
-      chain.slice(0, -1).forEach((c) => {
+      chain.slice(1).forEach((c) => {   /* the chain runs smallest first: every size above the smallest, the top included */
         const calls = r.calls[c.path] || [], lv = level(chainOf(k, PHONE.W, PHONE.dpr), c.path);
         if (!(calls.length === 1 && calls[0].k === "sub" && calls[0].level === lv && calls[0].h === dimsH(c.path) && calls[0].y === 0)) bad.push(c.path);
       });
@@ -729,5 +777,38 @@ const mapAsks = (r) => (r.asked || []).filter((a) => isMapPath(a.path));
     const s = r.sum.day;
     return [!!s && JSON.stringify(s.completed) === JSON.stringify(e.chain.map((c) => c.path)) && s.mips.length === 1 && s.mips[0].base === e.chain.length - 1, `completed ${JSON.stringify(s?.completed)}; mips ${JSON.stringify(s?.mips.map((m) => m.base))}`];
   });
+}
+
+/* #162 W0-F1: the door's live swap skips the 1 s ease (nobody sees its canvas); the flight keeps it (uploadSized's `jump` option) */
+{
+  const j = runCase(import.meta.url, "jump", T), f = runCase(import.meta.url, "flightEase", T), jf = runCase(import.meta.url, "jumpFail", T);
+  chk("W0-F1 with `jump`, more() resolves without waiting out the 1 s ease (done before 1000 ms of virtual time)", j, (r) => [typeof r.doneAt === "number" && r.doneAt < 1000, `more() resolved at ${r.doneAt} ms`]);
+  chk("W0-F1 control: without `jump` (the flight) more() still waits out the ease (not before 1000 ms)", f, (r) => [typeof r.doneAt === "number" && r.doneAt >= 1000, `more() resolved at ${r.doneAt} ms`]);
+  chk("W0-F1 with `jump`, once more() has resolved the full size is drawable (MIN_LOD -1000) and no ease is under way (easeLevels sets nothing)", j, (r) => [r.lods.at(-1) === -1000 && r.easeSets === 0, `MIN_LOD values ${JSON.stringify(r.lods)}; easeLevels made ${r.easeSets} call(s)`]);
+  chk("W0-F1 with `jump`, a larger size that fails: more() still resolves and the texture stays at the last good size (MIN_LOD 1)", jf, (r) => [typeof r.doneAt === "number" && r.lods.at(-1) === 1 && r.easeSets === 0, `more() ${r.doneAt}; MIN_LOD values ${JSON.stringify(r.lods)}; easeLevels made ${r.easeSets} call(s)`]);
+  chk("W0-F1 (a source check) the door asks for its sized maps with `jump: true`; the flight does not", {}, () => {
+    const call = (file) => { const src = readFileSync(new URL(`../../assets/door/${file}`, import.meta.url), "utf8"), i = src.indexOf("uploadSized(gl, sizes"); return i < 0 ? "" : src.slice(i, src.indexOf("\n", i)); };
+    const door = call("door3d.js"), flight = call("voyage.js");
+    return [/\bjump\s*:\s*true\b/.test(door) && door !== "" && flight !== "" && !/\bjump\b/.test(flight), `door call ${/\bjump\s*:\s*true\b/.test(door) ? "has" : "lacks"} jump: true; flight call ${/\bjump\b/.test(flight) ? "has" : "lacks"} jump`];
+  });
+}
+
+/* #162 ALL-R2: a bitmap not exactly the size of the level it goes into is refused (the last good size kept, one warning, the bitmap closed) */
+{
+  const refusal = (label, name, big, small, got, want) => {
+    const r = runCase(import.meta.url, name, T);
+    const warn = (x) => x.warns.length === 1 && x.warns[0].includes("earth-lights") && x.warns[0].includes(got) && x.warns[0].includes(want);
+    chk(`ALL-R2 ${label}: nothing of it is uploaded (level 2 never written) and the texture stays at its last good size (MIN_LOD never below 3)`, r, (x) => [!x.levels.includes(2) && x.lods.length > 0 && Math.min(...x.lods) >= 3, `levels written ${JSON.stringify(x.levels)}; MIN_LOD values ${JSON.stringify(x.lods)}`]);
+    chk(`ALL-R2 ${label}: more() resolves, with one warning that names the map and both sizes (${got}, ${want})`, r, (x) => [typeof x.doneAt === "number" && warn(x), `more() ${x.doneAt}; warnings ${JSON.stringify(x.warns)}`]);
+    chk(`ALL-R2 ${label}: the refused bitmap is closed, and no larger size is asked for`, r, (x) => [x.closed.find((c) => c[0] === "s/1024.webp")?.[1] === true && !x.asked.includes("s/2048.webp") && !x.asked.includes("s/4096.webp"), `closed ${JSON.stringify(x.closed)}; asked ${JSON.stringify(x.asked)}`]);
+  };
+  refusal("a middle size decoded too large", "wrongLarge", true, false, "2048x1024", "1024x512");
+  refusal("a middle size decoded too small", "wrongSmall", false, true, "512x256", "1024x512");
+  const odd = runCase(import.meta.url, "chainOdd", T);
+  chk("ALL-R2 a list that agrees with its files but not the halving chain (2048, 1000 wide, 512) is refused at the odd size: level 2 never written, one warning naming 1000x500 and 1024x512, no larger size asked for", odd, (x) => [!x.levels.includes(2) && x.warns.length === 1 && x.warns[0].includes("1000x500") && x.warns[0].includes("1024x512") && !x.asked.includes("s/2048.webp") && !x.asked.includes("s/4096.webp"), `levels ${JSON.stringify(x.levels)}; warnings ${JSON.stringify(x.warns)}; asked ${JSON.stringify(x.asked)}`]);
+  const sm = runCase(import.meta.url, "wrongSmallest", T);
+  chk("ALL-R2 a smallest size of the wrong dimensions: first rejects, no texture is left alive on the context, the bitmap is closed", sm, (x) => [x.firstError !== null && !x.textured && x.deleted >= x.created && x.closed.find((c) => c[0] === "s/512.webp")?.[1] === true, `first ${x.firstError === null ? "resolved" : "rejected: " + x.firstError}; textures created ${x.created}, deleted ${x.deleted}; closed ${JSON.stringify(x.closed)}`]);
+  const ok = runCase(import.meta.url, "rightSizes", T);
+  chk("ALL-R2 control: right-sized bitmaps upload as before: no warning, every level (0 to 3) written, more() resolves", ok, (x) => [typeof x.doneAt === "number" && x.warns.length === 0 && JSON.stringify(x.levels) === "[0,1,2,3]", `more() ${x.doneAt}; warnings ${JSON.stringify(x.warns)}; levels ${JSON.stringify(x.levels)}`]);
 }
 finish();
