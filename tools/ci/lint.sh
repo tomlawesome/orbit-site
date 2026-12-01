@@ -125,6 +125,8 @@ node tools/door-markup.mjs --check || fail=1
 # and so does each language's page (#125): tools/pages.mjs writes de/index.html from index.html and the catalogues,
 # with the door's markup in that language; the catalogues, the page, the scripts and the auto-lang script agree
 node tools/pages.mjs --check || fail=1
+# and what it writes is marked generated, the root page is not (#184)
+node tools/ci/generated-marks.mjs || fail=1
 node tools/ci/i18n-check.mjs || fail=1
 fi
 
