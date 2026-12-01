@@ -923,8 +923,9 @@ await attempt("R6 arabic pending", async () => {
   const e = json("assets/i18n/en.json");
   check("R6a the precondition: en.json holds the four keys, so Arabic leaving them out is pending, not absent", REP182.every((k) => k in e), JSON.stringify(REP182.filter((k) => !(k in e))));
   const ar = json("assets/i18n/ar.json"), st = json("tools/i18n/state/ar.json");
-  const held = REP182.filter((k) => k in ar || k in (st.catalogue || {}));
-  check("R6b ar.json and tools/i18n/state/ar.json hold none of the four keys", !held.length, JSON.stringify(held));
+  /* pending until the translate run, held after it: a key in one file and not the other is a half-written run */
+  const half = REP182.filter((k) => (k in ar) !== (k in (st.catalogue || {})));
+  check("R6b each of the four keys is still pending in Arabic (in neither ar.json nor tools/i18n/state/ar.json) or held in both", !half.length, JSON.stringify(half));
   const r = spawnSync(process.execPath, [at("tools/ci/i18n-check.mjs")], { cwd: ROOT, encoding: "utf8" });
   check("R6c i18n-check passes", r.status === 0, `exit ${r.status}: ${`${r.stdout}${r.stderr}`.trim().slice(0, 160).replace(/\n/g, " | ")}`);
 });

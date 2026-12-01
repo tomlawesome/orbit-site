@@ -473,9 +473,10 @@ try {
       await fakeDocs(page, "2000-01-01T00:00:00Z");
       await page.goto(`${SITE}${lang}/${Q}#docs/readme`, { waitUntil: "load" });
       await docsOpen(page);
-      await page.locator("#docspad .docs-stale").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+      // The banner must be there first: with no banner, "no hide control" would hold trivially.
+      const shown = await page.locator("#docspad .docs-stale").first().waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false);
       const stale = await page.locator("#docspad .docs-stale .hide, #docspad .docs-stale button").count();
-      check(`J16d ${lang}: .docs-stale has no hide control`, stale === 0, `${stale} control(s)`);
+      check(`J16d ${lang}: .docs-stale is shown and has no hide control`, shown && stale === 0, shown ? `${stale} control(s)` : "no visible .docs-stale banner");
     });
   }
 
@@ -487,16 +488,32 @@ try {
   const rectOf = (sel) => (page) => page.evaluate((q) => { const e = [...document.querySelectorAll(q)].find((x) => x.offsetParent || getComputedStyle(x).position === "fixed"); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; }, sel);
   const CORNERS = { langs: ".langs", back: "#docspad .back", home: "#docspad .mark-row.home" };
   const corners = async (page) => Object.fromEntries(await Promise.all(Object.entries(CORNERS).map(async ([k, q]) => [k, await rectOf(q)(page)])));
-  const BEFORE = {
-    "1280x800": {
-      "de/": { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 182, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
-      root: { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 107, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+  /* Measured headed (the way CI and journey-local.sh run), one table per browser because they differ (Firefox's language menu is
+     2px wider), on the tree before #173: gitlab/dev at aad5b4213, with RTL_MEASURE=1 under Xvfb, HEADED=1, software GL (#187).
+     Headless figures are narrower: #docspad .back ends at 107 on the root and 182 on de/ there, 110 and 188 headed. */
+  const BEFORE_BY_BROWSER = {
+    chromium: {
+      "1280x800": {
+        "de/": { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+        root: { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+      },
+      "390x844": {
+        "de/": { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+        root: { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+      },
     },
-    "390x844": {
-      "de/": { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 182, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
-      root: { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 107, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+    firefox: {
+      "1280x800": {
+        "de/": { langs: { l: 24, r: 54, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+        root: { langs: { l: 24, r: 54, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+      },
+      "390x844": {
+        "de/": { langs: { l: 16, r: 46, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+        root: { langs: { l: 16, r: 46, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+      },
     },
   };
+  const BEFORE = BEFORE_BY_BROWSER[BROWSER] || {};
   const measuring = !!process.env.RTL_MEASURE;
   const enterHome = async (page, path) => {
     await page.goto(`${SITE}${path}?preview#home`, { waitUntil: "load" });
@@ -689,7 +706,9 @@ try {
   const EN176 = JSON.parse(readFileSync(join(ROOT, "assets/i18n/en.json"), "utf8"));
   const cat176 = (lang) => { try { return JSON.parse(readFileSync(join(ROOT, `assets/i18n/${lang}.json`), "utf8")); } catch { return {}; } };
   /* what a language's page may say for English words: the words of any key whose English is those words (a key the language lacks is pending: its English) */
-  const said176 = (lang, words) => { const c = cat176(lang); return Object.keys(EN176).filter((k) => EN176[k].trim().toLowerCase() === words.trim().toLowerCase()).map((k) => (Object.hasOwn(c, k) ? c[k] : EN176[k])); };
+  /* a catalogue value's wordings: the text, or for a plural entry (#179) each of its forms ({n} left in, as the page fills it) */
+  const forms176 = (v) => (typeof v === "string" ? [v] : Object.values(v).filter((x) => typeof x === "string"));
+  const said176 = (lang, words) => { const c = cat176(lang), want = words.trim().toLowerCase(); return Object.keys(EN176).filter((k) => forms176(EN176[k]).some((f) => f.trim().toLowerCase() === want)).flatMap((k) => forms176(Object.hasOwn(c, k) ? c[k] : EN176[k])); };
   const drawers176 = async (page, path) => {
     await enterHome(page, path);
     await page.locator("#account-orb").click({ force: true });
@@ -824,9 +843,12 @@ try {
   const CAT177 = JSON.parse(EN_JS177.slice(EN_JS177.indexOf("export default ") + "export default ".length).replace(/;\s*$/, ""));
   const OPEN177 = "⟦", CLOSE177 = "⟧";
   const JUNK177 = "<b>x</b> \"q\" &amp;";
+  const isPlural177 = (v) => v !== null && typeof v === "object";
   const marked177 = (v) => `${OPEN177}${v}${CLOSE177}`;
   const junked177 = (v) => [JUNK177, ...(String(v).match(/\{\w+\}/g) || [])].join(" ");
-  const serve177 = (page, wrap) => page.route("**/assets/i18n/en.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `export default ${JSON.stringify(Object.fromEntries(Object.entries(CAT177).map(([k, v]) => [k, wrap(v)])))};` }));
+  /* a plural entry (#179) stays an object for the page's tn; each of its forms is wrapped, as a string entry is */
+  const wrapEntry177 = (wrap, v) => (typeof v === "string" ? wrap(v) : Object.fromEntries(Object.entries(v).map(([c, f]) => [c, wrap(f)])));
+  const serve177 = (page, wrap) => page.route("**/assets/i18n/en.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `export default ${JSON.stringify(Object.fromEntries(Object.entries(CAT177).map(([k, v]) => [k, wrapEntry177(wrap, v)])))};` }));
   /* a text without the marked stretches (they nest: a sentence holding a phrase) */
   const strip177 = (s) => { let d = 0, o = ""; for (const c of String(s)) { if (c === OPEN177) d++; else if (c === CLOSE177) d = Math.max(0, d - 1); else if (!d) o += c; } return o; };
   const isMarked177 = (s) => typeof s === "string" && s.includes(OPEN177) && s.includes(CLOSE177);
@@ -1193,9 +1215,15 @@ try {
 
       bad = [];
       const every6 = p1.drawer.kv[3][1];
-      if (!every6.includes(sixMonths)) bad.push(`the period ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
-      if (lang === "de" && /\bmonths?\b/.test(strip177(every6))) bad.push("an English 'months' stands unmarked");
-      verdict177(`N4f ${lang}: "every 6 months" holds the month count as Intl.NumberFormat writes it (unit month, long) in the page's language`, bad, every6);
+      /* a language whose own catalogue lacks the entry is pending translation (#182): until the nightly run its page shows the
+         English phrase, marked as English fallback; one that has the entry holds the count as Intl writes it */
+      const pending = !isPlural177(cat176(lang)["repeat-every-months"]), enEvery = CAT177["repeat-every-months"].other.replace("{n}", "6");
+      if (pending) { if (every6.replace(/[\u2068\u2069]/g, "") !== marked177(enEvery)) bad.push(`pending (no "repeat-every-months" entry in ${lang}.json): want the English phrase marked ${JSON.stringify(marked177(enEvery))} (page isolates stripped), got ${JSON.stringify(every6)}`); }
+      else {
+        if (!every6.includes(sixMonths)) bad.push(`the period ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
+        if (lang === "de" && /\bmonths?\b/.test(strip177(every6))) bad.push("an English 'months' stands unmarked");
+      }
+      verdict177(`N4f ${lang}: "every 6 months" ${pending ? "is the marked English phrase while the entry is pending translation (#182)" : "holds the month count as Intl.NumberFormat writes it (unit month, long) in the page's language"}`, bad, every6);
 
       /* the doc meta and inbox dates are short dates of the page's language */
       const [j12, a9, a6] = await intl177(page, [sd("short", now.y, 5, 12), sd("short", now.y, 7, 9), sd("short", now.y, 7, 6)]);
@@ -1244,6 +1272,28 @@ try {
         rg.selectNodeContents(n);
         for (const q of rg.getClientRects()) if (q.width) out.lines.push([n.textContent.trim().slice(0, 40), q.left, q.right]);
       }
+      /* the callout's lines as drawn, one string per row of each text node, and each place a row breaks inside a word (a break
+         must fall at a space: the characters either side of it, or those collapsed between, include whitespace) */
+      out.rows = []; out.wordCuts = [];
+      const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const tx = n.textContent;
+        if (!tx.trim()) continue;
+        let cur = "", top = null, last = -1;
+        for (let i = 0; i < tx.length; i++) {
+          rg.setStart(n, i); rg.setEnd(n, i + 1);
+          const q = rg.getClientRects()[0];
+          if (!q) continue;
+          const t = Math.round(q.top);
+          if (top !== null && t !== top && Math.abs(t - top) > 3) {
+            const gap = tx.slice(last + 1, i);
+            if (!(/\s/.test(gap) || /\s/.test(tx[last]) || /\s/.test(tx[i]))) out.wordCuts.push(tx.slice(Math.max(0, last - 8), last + 1) + "|" + tx.slice(i, i + 8));
+            out.rows.push(cur.trim()); cur = "";
+          }
+          top = t; cur += tx.slice(last + 1, i + 1); last = i;
+        }
+        if (cur.trim()) out.rows.push(cur.trim());
+      }
       for (const e of [c, ...c.querySelectorAll("*")]) {
         const cs = getComputedStyle(e);
         if (cs.overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.clipped.push([e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : ""), e.scrollWidth, e.clientWidth]);
@@ -1254,9 +1304,15 @@ try {
   });
   const dialIds178 = (page) => page.evaluate(() => [...document.querySelectorAll("#dial .body-link")].map((a) => a.dataset.id));
   const P_SIZES = [["en", "", 390, 844], ["de", "de/", 390, 844], ["ja", "ja/", 390, 844], ["ar", "ar/", 390, 844], ["en", "", 1280, 800], ["de", "de/", 1280, 800]];
+  /* The one-line widths of the two callouts, measured headed (as CI and journey-local.sh run) in Chromium and in Firefox at 1280 on
+     the tree before the callout's wrapping change (72078891e~1, white-space:nowrap), and the same on the tree after it: 221 and
+     304. The earlier 224 and 308 were headless Chromium's (#187). Whether a callout fits is measured, not assumed from the
+     browser: where its left edge plus that width is inside the page's clientWidth (a classic 15px scrollbar takes 15px of a
+     390 window in headed Chromium, not in Firefox or on a phone) it is the same box on one line; where it is not, #178 wants
+     the text unchanged, the box inside the page, more rows than before and every break at a space. */
   const EN178 = {
-    390: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
-    1280: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+    390: { "i-mot": ["Car MOT \u2014 Volvo V60\nT\u221216d \u00b7 \u00a354.85 \u00b7 2 documents", 221], "r-insurance": ["Home insurance renewal\nsuggested \u00b7 renews in 51 days \u00b7 ~\u00a3400.00", 304] },
+    1280: { "i-mot": ["Car MOT \u2014 Volvo V60\nT\u221216d \u00b7 \u00a354.85 \u00b7 2 documents", 221], "r-insurance": ["Home insurance renewal\nsuggested \u00b7 renews in 51 days \u00b7 ~\u00a3400.00", 304] },
   };
   for (const [lang, path, width, height] of P_SIZES) {
     await run(`P ${lang} ${width}`, { context: { locale: "en-US", viewport: { width, height }, serviceWorkers: "block" }, stored: lang }, async (page) => {
@@ -1279,14 +1335,23 @@ try {
       if (!ids.includes("r-insurance")) bad.push("the dial has no r-insurance body (the suggestion)");
       check(`P1 ${lang} at ${width}: the dial's callout stays inside the window and its own box, for ${ids.length} bodies`, !bad.length, bad.length ? bad.slice(0, 3).join("; ") + (bad.length > 3 ? ` (+${bad.length - 3} more)` : "") : `${ids.length} callouts, widest ${Math.round(Math.max(...Object.values(seen).map((r) => r.box[2])))}px`);
       if (lang === "en") {
-        const b2 = [];
+        const b2 = [], cases = [];
         for (const [id, [text, w]] of Object.entries(EN178[width])) {
           const r = seen[id];
           if (!r) { b2.push(`${id}: not read`); continue; }
           if (r.text !== text) b2.push(`${id}: text ${JSON.stringify(r.text)}, want ${JSON.stringify(text)}`);
-          if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+          if (r.box[0] + w <= r.W) {
+            cases.push(`${id} one line`);
+            if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+          } else {
+            cases.push(`${id} wraps (${Math.round(r.box[0])}+${w} does not fit ${r.W})`);
+            if (r.box[1] > r.W + 1) b2.push(`${id}: box right edge ${Math.round(r.box[1])} is past the page's ${r.W}`);
+            if (r.rows.length <= r.text.split("\n").length) b2.push(`${id}: ${r.rows.length} rows, want more than ${r.text.split("\n").length}`);
+            if (r.wordCuts.length) b2.push(`${id}: a word is cut at ${JSON.stringify(r.wordCuts)}`);
+            cases[cases.length - 1] += `: ${JSON.stringify(r.rows)}`;
+          }
         }
-        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before`, !b2.length, b2.length ? b2.join("; ") : "same text, same width");
+        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before, or wrapped at spaces inside the page where one line does not fit`, !b2.length, b2.length ? b2.join("; ") : cases.join("; "));
       }
     });
   }

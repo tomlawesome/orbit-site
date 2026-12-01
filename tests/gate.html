@@ -12,7 +12,8 @@
        takes the software renderer the gate would refuse). Nothing else on the page flies or warms.
          window.later(mode, after, watch)  mode "plain" | "stop" | "descend" | "fly": journey.later(fn, { after }),
            then (per mode) stop() it, or start a descent or a flight at once; answers whether fn ran, and when, in
-           ms from the call, watching `watch` ms (a plain one stops watching 300 ms after fn runs)
+           ms from the call, watching at most `watch` ms (a plain one stops watching 300 ms after fn runs; a descent or a
+           flight, 300 ms after its farewell or landing fires: it waits for that beat, however slowly the host draws)
          window.proveTest(kind, mode)  see its comment below: a fly or a descent after a warm without test frames,
            with the clock bent so the machine is judged fit ("fast") or unfit ("slow")
          window.warmSequence()  journey.warm({ prove: false }) and 6 s of quiet, then journey.warm() until a
@@ -97,6 +98,8 @@
       while (ms() < watch) {
         if (mode === "plain" && ran.length && early === null) early = ms();
         if (early !== null && ms() > early + 300) break;
+        const beat = mode === "descend" ? hooks.farewell : mode === "fly" ? hooks.land : undefined;
+        if (beat !== undefined && ms() > beat + 300) break;   /* the beat came; fn had its chance (due at `after`) to run wrongly */
         await sleep(50);
       }
       /* (a flight or a descent in hand is let go, as the other live tests do) */
