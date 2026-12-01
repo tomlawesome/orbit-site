@@ -209,7 +209,7 @@ export function createRemoteFlight(canvas, { now = () => performance.now(), cap 
       decide({ fit: false, ms: Infinity, how: "failed" });
     },
     aside() { return aside; },
-    /* (a world in a worker cannot stall the page: the journey keeps real time, 6a.3) */
+    /* (a world in a worker cannot stall the page: the climb keeps real time, 6a.3; the descent still caps stalls) */
     get drawingWorld() { return engine ? engine.drawingWorld : false; },
     warm({ prove = true } = {}) { return ask("warm", prove); },
     warmDocs({ prove = true } = {}) { return ask("warmDocs", prove); },

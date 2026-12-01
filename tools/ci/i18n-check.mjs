@@ -1,7 +1,7 @@
 /*
  * The languages agree (#125), run by the lint (door section, beside tools/pages.mjs --check):
- *   - every catalogue (assets/i18n/<lang>.json) of a language in tools/i18n/languages.json, built or not, has exactly
- *     en.json's keys, each non-empty with the same {placeholders} and the same bare inline tags (a translation may
+ *   - every catalogue (assets/i18n/<lang>.json) of a language in tools/i18n/languages.json, built or not, has en.json's keys
+ *     and no others (a key with no hash in its state may be absent: pending translation, shown in English), each non-empty with the same {placeholders} and the same bare inline tags (a translation may
  *     move a link, never add or drop one); a built language has one. A count's wording (#179) is a plural entry, an object
  *     of CLDR plural category to such a text: where en.json has one, a catalogue has one with the categories the language
  *     needs, {n} in every form but a single-number one ("one document"); and in Chinese and Japanese no space stands between
