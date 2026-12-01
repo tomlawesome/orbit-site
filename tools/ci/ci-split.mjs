@@ -342,9 +342,11 @@ const merge = (a, b) => {
   for (const [k, x] of Object.entries(b)) out[k] = Object.hasOwn(a, k) ? merge(a[k], x) : x;
   return out;
 };
-// The shared snippets a pinned include may bring in besides private-details (ai/agent-infra#114); each
-// adds hidden keys and, for catchup-check, one job that sets no environment and holds no token.
-const SNIPPETS = { ".catchup-check": "scripts/catchup-check/ci-template.yml", ".batch-intake": "scripts/batch-intake/ci-template.yml" };
+// The shared snippets a pinned include may bring in besides private-details (ai/agent-infra#114, and
+// dev-landing for #113); each adds hidden keys and, for catchup-check, one job that sets no environment
+// and holds no token. Of dev-landing only .dev-landing is resolved; its .dev-landing-check is not used
+// here, so a reference to it is refused like any key not in the file.
+const SNIPPETS = { ".catchup-check": "scripts/catchup-check/ci-template.yml", ".batch-intake": "scripts/batch-intake/ci-template.yml", ".dev-landing": "scripts/dev-landing/ci-template.yml" };
 const PRIVATE_DETAILS = "scripts/private-details/ci-template.yml";
 const includeOk = (e) => isObj(e) && Object.keys(e).sort().join() === "file,project,ref" && e.project === "ai/agent-infra"
   && typeof e.ref === "string" && /^[0-9a-f]{40}$/.test(e.ref) && (e.file === PRIVATE_DETAILS || Object.values(SNIPPETS).includes(e.file));
@@ -438,13 +440,14 @@ for (const k of ["before_script", "after_script", "cache", "services", "image", 
 }
 // another file could add a job this check never sees, so the only includes allowed are the
 // shared private-details template (#110) and, beside it, the shared catchup-check and
-// batch-intake snippets (ai/agent-infra#114), each once and pinned to a full commit: a list
-// of one to three entries with exactly the keys project, file and ref, and nothing else
+// batch-intake snippets (ai/agent-infra#114) and the dev-landing snippet (ai/agent-infra#113),
+// each once and pinned to a full commit: a list of one to four entries with exactly the keys
+// project, file and ref, and nothing else
 if ("include" in doc) {
   const inc = doc.include;
-  const ok = Array.isArray(inc) && inc.length >= 1 && inc.length <= 3 && inc.every(includeOk)
+  const ok = Array.isArray(inc) && inc.length >= 1 && inc.length <= 4 && inc.every(includeOk)
     && new Set(inc.map((e) => e.file)).size === inc.length && inc.some((e) => e.file === PRIVATE_DETAILS);
-  if (!ok) bad(".gitlab-ci.yml: has a top-level include that is not the one allowed; a job in another file would escape this check, so the only includes are a list of project: ai/agent-infra entries, each with a full 40-character lowercase hex commit as ref, for scripts/private-details/ci-template.yml and at most once each scripts/catchup-check/ci-template.yml and scripts/batch-intake/ci-template.yml");
+  if (!ok) bad(".gitlab-ci.yml: has a top-level include that is not the one allowed; a job in another file would escape this check, so the only includes are a list of project: ai/agent-infra entries, each with a full 40-character lowercase hex commit as ref, for scripts/private-details/ci-template.yml and at most once each scripts/catchup-check/ci-template.yml, scripts/batch-intake/ci-template.yml and scripts/dev-landing/ci-template.yml");
 }
 // The snippets' job_rule takes a job off a catch-up or batch merge request (ai/agent-infra#114).
 // Those merge onto a branch mirrored to GitHub, so the jobs that look for secrets and personal
@@ -481,8 +484,14 @@ const snippetRules = (v, out = new Set(), seen = new Set(), depth = 0) => {
   for (const x of Object.values(v)) snippetRules(x, out, seen, depth);
   return out;
 };
+// The dev-landing job_rule takes a job off the push that lands a merge on dev (ai/agent-infra#113): that
+// push runs scan:gitleaks and private-details only, the one look at the merge commit GitLab writes, so
+// neither takes it; lint (tests, minutes long) does.
+for (const j of ["scan:gitleaks", "private-details"]) {
+  if (snippetRules(rulesOf(j)).has(".dev-landing")) bad(`.gitlab-ci.yml: ${j} takes !reference [.dev-landing, job_rule] in its rules, which would skip it on the push that lands a merge on dev; that push is the only pipeline to see the merge commit GitLab writes (ai/agent-infra#113). Take the line off scan:gitleaks and private-details`);
+}
 for (const j of SCANS) {
-  for (const s of snippetRules(rulesOf(j))) bad(`.gitlab-ci.yml: ${j} takes !reference [${s}, job_rule] in its rules, which would skip the secret scan on a catch-up or batch merge request; that merge lands on a branch mirrored to GitHub, so a secret or personal detail it carried would be published unchecked. Take the line off ${SCANS.join(", ")}`);
+  for (const s of [...snippetRules(rulesOf(j))].filter((s) => s !== ".dev-landing")) bad(`.gitlab-ci.yml: ${j} takes !reference [${s}, job_rule] in its rules, which would skip the secret scan on a catch-up or batch merge request; that merge lands on a branch mirrored to GitHub, so a secret or personal detail it carried would be published unchecked. Take the line off ${SCANS.join(", ")}`);
 }
 
 // the secret scan: gitleaks git reads every ref's history by default (its log options are --all), and GitLab's fetch

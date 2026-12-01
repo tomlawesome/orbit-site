@@ -1430,16 +1430,17 @@ yaml_pass_case "p176: publish_docs with its allowed keys in another order" '
 # bare string, a mapping, and local, remote, template and component entries. inc_case <label> <how> <entries>:
 # <entries> is the text after "include:" with \n for newlines, replacing the file's own include; <how> is pass or refuse.
 # The two snippet entries (catchup-check, batch-intake; ai/agent-infra#114) are allowed beside it, each once,
-# and the job_rule / workflow_rules !reference to them resolves (p208-p222).
+# and the job_rule / workflow_rules !reference to them resolves (p208-p222); so is the dev-landing entry
+# (ai/agent-infra#113), the fourth (p274-p279).
 inc_pass="  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case() {
-  # a refuse case keeps the two pinned snippet entries behind the planted fault (a list of entries
+  # a refuse case keeps the three pinned snippet entries behind the planted fault (a list of entries
   # that carry none of their own), so the !reference lines still resolve and the case fails only
   # for its own fault, named by the include message (or $4); bare strings and mappings cannot
   # take list entries and fail on the shape alone
   e="$3"
   case "$e" in
-    "  - "*) case "$e" in *catchup-check/ci-template*|*batch-intake/ci-template*) ;; *) e="$e$inc_two$inc_three" ;; esac ;;
+    "  - "*) case "$e" in *catchup-check/ci-template*|*batch-intake/ci-template*|*dev-landing/ci-template*) ;; *) e="$e$inc_two$inc_three$inc_four" ;; esac ;;
   esac
   if [ "$2" = pass ]; then
     yaml_pass_case "$1" 'y = y.replace(/\ninclude:\n(?:  .*\n)+/, "\ninclude:\n'"$e"'");'
@@ -1449,7 +1450,9 @@ inc_case() {
 }
 inc_two="  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_three="  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check and batch-intake, full shas) pass" pass "$inc_pass$inc_two$inc_three"
+# dev-landing at the commit the tag dev-landing/v1 names, as the committed file pins it
+inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check, batch-intake and dev-landing, full shas) pass" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p178: an include from another project" refuse "  - project: ai/other\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p179: an include of another file in ai/agent-infra" refuse "  - project: ai/agent-infra\n    file: scripts/other.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p180: an include with a tag as ref" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: v1.0.0\n"
@@ -1480,16 +1483,24 @@ inc_case "p204: a remote include as a bare string" refuse " https://example.inva
 inc_case "p205: an include from a project with a similar name and the right file" refuse "  - project: tomlawesome/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p206: the allowed entry with file under a parent path" refuse "  - project: ai/agent-infra\n    file: /scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p207: the allowed entry with a ref that has trailing text" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567 extra\n"
-inc_case "p208: the three allowed entries" pass "$inc_pass$inc_two$inc_three"
-inc_case "p209: private-details and catchup-check only, while the file references .batch-intake" refuse "$inc_pass$inc_two" "the include of scripts/batch-intake/ci-template.yml is not there"
+inc_case "p208: the four allowed entries" pass "$inc_pass$inc_two$inc_three$inc_four"
+inc_case "p209: private-details, catchup-check and dev-landing only, while the file references .batch-intake" refuse "$inc_pass$inc_two$inc_four" "the include of scripts/batch-intake/ci-template.yml is not there"
 inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v2\n"
 inc_case "p211: a batch-intake entry with a 39-character sha" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef0123456\n"
 inc_case "p212: a batch-intake entry from another project" refuse "$inc_pass  - project: ai/other\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two"
+inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two$inc_three$inc_four"
 inc_case "p214: a snippet entry with an extra rules key" refuse "$inc_pass$inc_two    rules:\n      - when: always\n"
-inc_case "p215: another file in ai/agent-infra beside the allowed three" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/backmerge-skip/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
+inc_case "p215: another file in ai/agent-infra beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/backmerge-skip/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p216: a snippet entry beside a local entry" refuse "$inc_pass$inc_two  - local: other.yml\n"
 # the !reference lines point at the snippets' hidden keys, which live in the included files
+# the dev-landing entry (ai/agent-infra#113): allowed at a full commit, once, as the fourth entry and no more
+inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v1\n"
+inc_case "p275: the dev-landing entry at a branch as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: primary\n"
+inc_case "p276: a fifth entry, dev-landing twice" refuse "$inc_pass$inc_two$inc_three$inc_four$inc_four"
+inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p278: the other three without dev-landing, while the file references .dev-landing" refuse "$inc_pass$inc_two$inc_three" "the include of scripts/dev-landing/ci-template.yml is not there"
+split_case "p279: a !reference to .dev-landing-check, which this check does not resolve" $ci "dev-landing-check" '
+  y = y.replace("    - !reference [.dev-landing, job_rule]\n", "    - !reference [.dev-landing-check, rules]\n");'
 split_case "p217: a !reference to .catchup-check with no catchup-check include" $ci "catchup-check" '
   y = y.replace(/\n  - project: ai\/agent-infra\n    ref: [0-9a-f]{40} # catchup-check\/v2\n    file: scripts\/catchup-check\/ci-template.yml/, "");'
 split_case "p218: a !reference to .batch-intake with no batch-intake include" $ci "batch-intake" '
@@ -1562,6 +1573,17 @@ split_case "p231: lint taking the catchup-check job_rule by a YAML anchor on the
   y = swap(top(y, "  rules: &route_list\n" + CC), "lint", "  rules: *route_list\n");'
 split_case "p232: scan:gitleaks taking the rules of scan:trivy, which carry the catchup-check job_rule, by !reference" $ci "scan:gitleaks.*skip the secret scan" "$route_js"'
   y = swap(y, "scan:gitleaks", "  rules:\n    - !reference [scan:trivy, rules]\n");'
+# Cases p280-p283 (ai/agent-infra#113): the push that lands a merge on dev runs scan:gitleaks and private-details
+# only, so neither takes the dev-landing job_rule, by its own rules or by extends; lint does take it (tests), so
+# planting it there is no refusal.
+split_case "p280: scan:gitleaks taking the dev-landing job_rule" $ci "scan:gitleaks takes !reference \[\.dev-landing, job_rule\].*lands a merge on dev" "$ci_gate_js"'
+  y = plant(y, "scan:gitleaks", ".dev-landing");'
+split_case "p281: private-details taking the dev-landing job_rule" $ci "private-details takes !reference \[\.dev-landing, job_rule\].*lands a merge on dev" "$ci_gate_js"'
+  y = plant(y, "private-details", ".dev-landing");'
+split_case "p282: scan:gitleaks taking the dev-landing job_rule by extends" $ci "scan:gitleaks takes !reference \[\.dev-landing, job_rule\]" "$route_js"'
+  y = swap(hidden(y, "  rules:\n    - !reference [.dev-landing, job_rule]\n"), "scan:gitleaks", "  extends: .route_rules\n");'
+split_pass_case "p283: lint without the dev-landing job_rule (control: the check asks nothing of lint)" $ci '
+  y = y.replace(/(\nlint:\n(?:[ #].*\n)*?  rules:\n)    - !reference \[\.dev-landing, job_rule\]\n/, "$1");'
 # Cases p233-p242 (#141): a pipeline started from the web with TRANSLATE=true runs no browser test, no coverage
 # and no lint test (the translation does not touch the site's code), but every secret scan still runs. ci-split
 # refuses .gitlab-ci.yml when live:firefox, live:chromium, coverage, lint:test or lint:import lack the
