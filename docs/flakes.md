@@ -57,6 +57,7 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## asdawn, Firefox: "1280x800, asDawn, reduced motion: … the planet (10)"
 
 - 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 2/2 job 63592 · "10. under showdusk alone the planet is opacity 0" read 0.232 under reduced motion; passed when re-run on the same code (job 63616)
+- 2026-12-01 · b2560ad0 · local `sh tools/ci/journey-local.sh --browser firefox asdawn` while other browser tests ran on the host · the same check read 0.927586; passed when re-run on the same code
 
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
