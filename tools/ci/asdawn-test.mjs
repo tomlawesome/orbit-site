@@ -13,7 +13,7 @@
  * Reduced motion turns the planet's and its spin's animations off and changes none of that. The Earth photo (11a):
  * a dusk page without a dawn asks for dawn.webp and dawn-pre.webp, and shows one; without the option it asks for
  * neither; a dusk remounted on the same markup after destroy() (the photos still loading) shows one too, and its
- * world reads "pending" the moment start() returns. #26: journey.descend({ homes, at: 5400 }) still fires released, surface, farewell and sets
+ * world reads "pending" the moment start() returns. #26: journey.descend({ homes, at: just past the farewell beat }) still fires released, surface, farewell and sets
  * showdusk/farewell, 30 homes without a throw.
  *
  * Owner decision 3c (#25): the door's phone layout is used under 840px wide (#133; 600px before) OR under 480px tall;
@@ -473,18 +473,24 @@ try {
     await ctx.close();
   }
 
-  /* ---- 19. descend with homes still plays ---- */
+  /* ---- 19. descend with homes still plays (clock pinned just past the farewell beat) ---- */
   {
     const ctx = await browser.newContext({ viewport: DESKTOP, reducedMotion: "no-preference" });
+    // The pin is the timeline's own farewell beat plus a margin, read from the page, so a pace change cannot strand it.
+    const probe = await ctx.newPage();
+    await probe.goto(`${SITE}tests/asdawn.html?asdawn=1`, { waitUntil: "load" });
+    await probe.waitForFunction(() => window.asdawnReady, null, { timeout: 30000 });
+    const PIN = Math.ceil(await probe.evaluate(() => window.descentFarewellAt)) + 250;
+    await probe.close();
     const cases = [
-      ["30 homes, onto the dusk, from the climb", [30, 5400, "dusk", true]],
-      ["30 homes, onto the dusk, no climb", [30, 5400, "dusk", false]],
-      ["3 homes, onto the dusk, from the climb", [3, 5400, "dusk", true]],
-      ["no homes given (control)", [null, 5400, "dusk", true]],
-      ["an empty list of homes", [0, 5400, "dusk", true]],
+      ["30 homes, onto the dusk, from the climb", [30, PIN, "dusk", true]],
+      ["30 homes, onto the dusk, no climb", [30, PIN, "dusk", false]],
+      ["3 homes, onto the dusk, from the climb", [3, PIN, "dusk", true]],
+      ["no homes given (control)", [null, PIN, "dusk", true]],
+      ["an empty list of homes", [0, PIN, "dusk", true]],
     ];
     for (const [label, args] of cases) {
-      const s = scenario(`19. descend({ homes, at: 5400 }): ${label}`);
+      const s = scenario(`19. descend({ homes, at: the farewell beat + 250 ms }): ${label}`);
       await withPage(ctx, "asdawn=1", s, async (page) => {
         const r = await page.evaluate(([n, at, onto, from]) => window.descendHomes(n, at, onto, from), args);
         s.want("the call does not throw", !r.error, r.error || "");
