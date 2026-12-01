@@ -690,7 +690,9 @@ try {
   const EN176 = JSON.parse(readFileSync(join(ROOT, "assets/i18n/en.json"), "utf8"));
   const cat176 = (lang) => { try { return JSON.parse(readFileSync(join(ROOT, `assets/i18n/${lang}.json`), "utf8")); } catch { return {}; } };
   /* what a language's page may say for English words: the words of any key whose English is those words (a key the language lacks is pending: its English) */
-  const said176 = (lang, words) => { const c = cat176(lang); return Object.keys(EN176).filter((k) => EN176[k].trim().toLowerCase() === words.trim().toLowerCase()).map((k) => (Object.hasOwn(c, k) ? c[k] : EN176[k])); };
+  /* a catalogue value's wordings: the text, or for a plural entry (#179) each of its forms ({n} left in, as the page fills it) */
+  const forms176 = (v) => (typeof v === "string" ? [v] : Object.values(v).filter((x) => typeof x === "string"));
+  const said176 = (lang, words) => { const c = cat176(lang), want = words.trim().toLowerCase(); return Object.keys(EN176).filter((k) => forms176(EN176[k]).some((f) => f.trim().toLowerCase() === want)).flatMap((k) => forms176(Object.hasOwn(c, k) ? c[k] : EN176[k])); };
   const drawers176 = async (page, path) => {
     await enterHome(page, path);
     await page.locator("#account-orb").click({ force: true });
