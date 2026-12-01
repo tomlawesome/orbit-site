@@ -827,9 +827,12 @@ try {
   const CAT177 = JSON.parse(EN_JS177.slice(EN_JS177.indexOf("export default ") + "export default ".length).replace(/;\s*$/, ""));
   const OPEN177 = "⟦", CLOSE177 = "⟧";
   const JUNK177 = "<b>x</b> \"q\" &amp;";
+  const isPlural177 = (v) => v !== null && typeof v === "object";
   const marked177 = (v) => `${OPEN177}${v}${CLOSE177}`;
   const junked177 = (v) => [JUNK177, ...(String(v).match(/\{\w+\}/g) || [])].join(" ");
-  const serve177 = (page, wrap) => page.route("**/assets/i18n/en.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `export default ${JSON.stringify(Object.fromEntries(Object.entries(CAT177).map(([k, v]) => [k, wrap(v)])))};` }));
+  /* a plural entry (#179) stays an object for the page's tn; each of its forms is wrapped, as a string entry is */
+  const wrapEntry177 = (wrap, v) => (typeof v === "string" ? wrap(v) : Object.fromEntries(Object.entries(v).map(([c, f]) => [c, wrap(f)])));
+  const serve177 = (page, wrap) => page.route("**/assets/i18n/en.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `export default ${JSON.stringify(Object.fromEntries(Object.entries(CAT177).map(([k, v]) => [k, wrapEntry177(wrap, v)])))};` }));
   /* a text without the marked stretches (they nest: a sentence holding a phrase) */
   const strip177 = (s) => { let d = 0, o = ""; for (const c of String(s)) { if (c === OPEN177) d++; else if (c === CLOSE177) d = Math.max(0, d - 1); else if (!d) o += c; } return o; };
   const isMarked177 = (s) => typeof s === "string" && s.includes(OPEN177) && s.includes(CLOSE177);
@@ -1196,9 +1199,15 @@ try {
 
       bad = [];
       const every6 = p1.drawer.kv[3][1];
-      if (!every6.includes(sixMonths)) bad.push(`the period ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
-      if (lang === "de" && /\bmonths?\b/.test(strip177(every6))) bad.push("an English 'months' stands unmarked");
-      verdict177(`N4f ${lang}: "every 6 months" holds the month count as Intl.NumberFormat writes it (unit month, long) in the page's language`, bad, every6);
+      /* a language whose own catalogue lacks the entry is pending translation (#182): until the nightly run its page shows the
+         English phrase, marked as English fallback; one that has the entry holds the count as Intl writes it */
+      const pending = !isPlural177(cat176(lang)["repeat-every-months"]), enEvery = CAT177["repeat-every-months"].other.replace("{n}", "6");
+      if (pending) { if (every6.replace(/[\u2068\u2069]/g, "") !== marked177(enEvery)) bad.push(`pending (no "repeat-every-months" entry in ${lang}.json): want the English phrase marked ${JSON.stringify(marked177(enEvery))} (page isolates stripped), got ${JSON.stringify(every6)}`); }
+      else {
+        if (!every6.includes(sixMonths)) bad.push(`the period ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
+        if (lang === "de" && /\bmonths?\b/.test(strip177(every6))) bad.push("an English 'months' stands unmarked");
+      }
+      verdict177(`N4f ${lang}: "every 6 months" ${pending ? "is the marked English phrase while the entry is pending translation (#182)" : "holds the month count as Intl.NumberFormat writes it (unit month, long) in the page's language"}`, bad, every6);
 
       /* the doc meta and inbox dates are short dates of the page's language */
       const [j12, a9, a6] = await intl177(page, [sd("short", now.y, 5, 12), sd("short", now.y, 7, 9), sd("short", now.y, 7, 6)]);
