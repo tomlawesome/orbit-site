@@ -125,6 +125,14 @@ const farewellLanded = (page, limit = 20000) => page.waitForFunction(() => {
   return parseFloat(cs.opacity) >= 0.99 && Math.abs(new DOMMatrix(cs.transform === "none" ? undefined : cs.transform).f) < 0.01;
 }, null, { timeout: limit, polling: 50 }).then(() => true, () => false);
 
+/* #188: the planet fades out over .4s on the page's own frames; a fixed sleep can end mid-fade on a slow runner.
+   Waits until the planet and the farewell both read opacity 0, within `limit` ms. It never throws: if the limit passes, the caller's
+   check reads the value and fails with it (true: they settled). */
+const hiddenSettled = (page, limit = 10000) => page.waitForFunction(() => {
+  const tr = document.querySelector("#dusk .glyph .tr"), fw = document.querySelector("#dusk .farewell");
+  return !!tr && !!fw && parseFloat(getComputedStyle(tr).opacity) === 0 && parseFloat(getComputedStyle(fw).opacity) === 0;
+}, null, { timeout: limit, polling: 50 }).then(() => true, () => false);
+
 /* the transition of one property on an element, in seconds, as computed: { duration, delay } or null if it is not transitioned */
 const BEAT_CSS = (sel) => {
   const el = document.querySelector(sel);
@@ -269,7 +277,7 @@ try {
         const alone = await page.evaluate(MEASURE);
         s.want("10. with neither class the planet is opacity 1 (a goodbye standing alone)", near(alone.trOpacity, 1, 0.01), `opacity ${alone.trOpacity}`);
         await page.evaluate(() => window.beat("showdusk"));
-        await sleep(1000);
+        await hiddenSettled(page);
         const before = await page.evaluate(MEASURE);
         s.want("10. under showdusk alone the planet is opacity 0", before.trOpacity === 0, `opacity ${before.trOpacity}`);
         s.want("11. under showdusk alone the farewell is opacity 0", before.fwOpacity === 0, `opacity ${before.fwOpacity}`);
@@ -304,7 +312,7 @@ try {
       const s = scenario(`390x844, asDawn, ${motion}: the farewell inside the ring (12)${reduced ? ", the animations off (13)" : ""}, the planet and the farewell still follow the beat (10, 11)`);
       await withPage(phone, "asdawn=1", s, async (page) => {
         await page.evaluate(() => window.beat("showdusk"));
-        await sleep(1000);
+        await hiddenSettled(page);
         const before = await page.evaluate(MEASURE);
         s.want("10. under showdusk alone the planet is opacity 0", before.trOpacity === 0, `opacity ${before.trOpacity}`);
         s.want("11. under showdusk alone the farewell is opacity 0", before.fwOpacity === 0, `opacity ${before.fwOpacity}`);
