@@ -451,8 +451,9 @@ if ("include" in doc) {
 }
 // The snippets' job_rule takes a job off a catch-up or batch merge request (ai/agent-infra#114).
 // Those merge onto a branch mirrored to GitHub, so the jobs that look for secrets and personal
-// details must run on them too: none of the three takes a snippet's job_rule, whether in its
-// own rules, through extends or through a !reference in the file. Read from the file as
+// details must run on them too: none of the three takes a catch-up or batch-intake job_rule (lint may
+// take the dev-landing one, the two scans may not), whether in its own rules, through extends or
+// through a !reference in the file. Read from the file as
 // written, since resolve() turns a snippet's rule into an empty list.
 const SCANS = ["lint", "scan:gitleaks", "private-details"];
 // the rules a key runs: its own, else those of its last parent in extends that has some
@@ -492,6 +493,23 @@ for (const j of ["scan:gitleaks", "private-details"]) {
 }
 for (const j of SCANS) {
   for (const s of [...snippetRules(rulesOf(j))].filter((s) => s !== ".dev-landing")) bad(`.gitlab-ci.yml: ${j} takes !reference [${s}, job_rule] in its rules, which would skip the secret scan on a catch-up or batch merge request; that merge lands on a branch mirrored to GitHub, so a secret or personal detail it carried would be published unchecked. Take the line off ${SCANS.join(", ")}`);
+}
+
+// The push that lands a merge on dev runs scan:gitleaks and private-details only, "Five minutes. Max."
+// (ai/agent-infra#113): each carries a job timeout of 300 seconds or less, set on the job or taken
+// through extends as GitLab merges it (expand(): later parents win, the job's own key wins over all).
+// Anything not read as number+unit parts (h, m, s, or the words) totalling 300 seconds or less is refused.
+const timeoutSeconds = (t) => {
+  if (typeof t !== "string") return undefined;
+  const str = t.trim(), re = /(\d+)\s*(hours?|minutes?|seconds?|h|m|s)(?![a-z])\s*/gy;
+  let total = 0, n = 0, end = 0, m;
+  while ((m = re.exec(str)) !== null) { total += Number(m[1]) * { h: 3600, m: 60, s: 1 }[m[2][0]]; n++; end = re.lastIndex; }
+  return n > 0 && end === str.length ? total : undefined;
+};
+for (const j of ["scan:gitleaks", "private-details"]) {
+  const t = isObj(doc[j]) ? expand(j).timeout : undefined;
+  const sec = timeoutSeconds(t);
+  if (sec === undefined || sec > 300) bad(`.gitlab-ci.yml: ${j} has ${t === undefined ? "no timeout" : `timeout ${JSON.stringify(t)}`}, but it runs on the push that lands a merge on dev, which runs fast checks only: set a timeout of 5 minutes or less on it, or on a parent it extends (ai/agent-infra#113)`);
 }
 
 // the secret scan: gitleaks git reads every ref's history by default (its log options are --all), and GitLab's fetch
