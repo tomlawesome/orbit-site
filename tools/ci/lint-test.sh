@@ -1584,6 +1584,50 @@ split_case "p282: scan:gitleaks taking the dev-landing job_rule by extends" $ci 
   y = swap(hidden(y, "  rules:\n    - !reference [.dev-landing, job_rule]\n"), "scan:gitleaks", "  extends: .route_rules\n");'
 split_pass_case "p283: lint without the dev-landing job_rule (control: the check asks nothing of lint)" $ci '
   y = y.replace(/(\nlint:\n(?:[ #].*\n)*?  rules:\n)    - !reference \[\.dev-landing, job_rule\]\n/, "$1");'
+# Cases p284-p299 (ai/agent-infra#113, "Five minutes. Max."): scan:gitleaks and private-details are the jobs that
+# run on the push landing a merge on dev, so each needs a job timeout of 5 minutes or less, set on the job or
+# inherited through extends (the last parent wins). An unreadable value, a bare number or no timeout is refused
+# (fail closed). Each case first gives both jobs `5m`, then changes one thing, so it fails only for that fault;
+# every edit adds a comment line, so the case still changes the file once the committed jobs carry `timeout: 5m`.
+tmo_js='
+  const drop = (y, job) => y.replace(new RegExp("(\\n" + job + ":\\n(?:[ #].*\\n)*?)  timeout: .*\\n"), "$1");
+  const put = (y, job, val) => drop(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  timeout: " + val + " # case\n");
+  const none = (y, job) => drop(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  # no timeout here\n");
+  const via = (y, job, parents) => none(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  extends: " + parents + "\n");
+  const both = (y, v) => put(put(y, "scan:gitleaks", v), "private-details", v);
+  const parent = (y, name, v) => y + "\n" + name + ":\n  timeout: " + v + "\n";'
+split_pass_case "p284: both jobs with timeout: 5m" $ci "$tmo_js"'
+  y = both(y, "5m");'
+split_pass_case "p285: both jobs with a timeout of 4m 30s" $ci "$tmo_js"'
+  y = both(y, "4m 30s");'
+split_pass_case "p286: both jobs with a timeout of 300s" $ci "$tmo_js"'
+  y = both(y, "300s");'
+split_pass_case "p287: scan:gitleaks 5 minutes and private-details 90 seconds, in words" $ci "$tmo_js"'
+  y = put(put(y, "scan:gitleaks", "5 minutes"), "private-details", "90 seconds");'
+split_pass_case "p288: both jobs taking timeout: 5m from a hidden parent by extends" $ci "$tmo_js"'
+  y = parent(y, ".fast_scan", "5m"); y = via(via(y, "scan:gitleaks", ".fast_scan"), "private-details", "[.fast_scan]");'
+split_pass_case "p289: scan:trivy with no timeout (control: only the two landing-push jobs are asked)" $ci "$tmo_js"'
+  y = none(both(y, "5m"), "scan:trivy");'
+split_case "p290: scan:gitleaks with no timeout" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = none(both(y, "5m"), "scan:gitleaks");'
+split_case "p291: private-details with no timeout" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = none(both(y, "5m"), "private-details");'
+split_case "p292: scan:gitleaks with a timeout of 6m" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "6m");'
+split_case "p293: private-details with a timeout of 301s" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "private-details", "301s");'
+split_case "p294: scan:gitleaks with a timeout of 1h" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "1h");'
+split_case "p295: private-details with a timeout the checker cannot read (soon)" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "private-details", "soon");'
+split_case "p296: scan:gitleaks with a bare number as the timeout" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "300");'
+split_case "p297: private-details taking a 6m timeout from a hidden parent by extends" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = parent(y, ".slow_scan", "6m"); y = via(both(y, "5m"), "private-details", ".slow_scan");'
+split_case "p298: scan:gitleaks extending a 5m parent then a 10m one (the last parent wins)" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = parent(parent(y, ".fast_scan", "5m"), ".slow_scan", "10m"); y = via(both(y, "5m"), "scan:gitleaks", "[.fast_scan, .slow_scan]");'
+split_pass_case "p299: scan:gitleaks extending a 10m parent then a 5m one (the last parent wins)" $ci "$tmo_js"'
+  y = parent(parent(y, ".fast_scan", "5m"), ".slow_scan", "10m"); y = via(both(y, "5m"), "scan:gitleaks", "[.slow_scan, .fast_scan]");'
 # Cases p233-p242 (#141): a pipeline started from the web with TRANSLATE=true runs no browser test, no coverage
 # and no lint test (the translation does not touch the site's code), but every secret scan still runs. ci-split
 # refuses .gitlab-ci.yml when live:firefox, live:chromium, coverage, lint:test or lint:import lack the
