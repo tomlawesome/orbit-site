@@ -1272,6 +1272,28 @@ try {
         rg.selectNodeContents(n);
         for (const q of rg.getClientRects()) if (q.width) out.lines.push([n.textContent.trim().slice(0, 40), q.left, q.right]);
       }
+      /* the callout's lines as drawn, one string per row of each text node, and each place a row breaks inside a word (a break
+         must fall at a space: the characters either side of it, or those collapsed between, include whitespace) */
+      out.rows = []; out.wordCuts = [];
+      const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const tx = n.textContent;
+        if (!tx.trim()) continue;
+        let cur = "", top = null, last = -1;
+        for (let i = 0; i < tx.length; i++) {
+          rg.setStart(n, i); rg.setEnd(n, i + 1);
+          const q = rg.getClientRects()[0];
+          if (!q) continue;
+          const t = Math.round(q.top);
+          if (top !== null && t !== top && Math.abs(t - top) > 3) {
+            const gap = tx.slice(last + 1, i);
+            if (!(/\s/.test(gap) || /\s/.test(tx[last]) || /\s/.test(tx[i]))) out.wordCuts.push(tx.slice(Math.max(0, last - 8), last + 1) + "|" + tx.slice(i, i + 8));
+            out.rows.push(cur.trim()); cur = "";
+          }
+          top = t; cur += tx.slice(last + 1, i + 1); last = i;
+        }
+        if (cur.trim()) out.rows.push(cur.trim());
+      }
       for (const e of [c, ...c.querySelectorAll("*")]) {
         const cs = getComputedStyle(e);
         if (cs.overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.clipped.push([e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : ""), e.scrollWidth, e.clientWidth]);
@@ -1282,9 +1304,15 @@ try {
   });
   const dialIds178 = (page) => page.evaluate(() => [...document.querySelectorAll("#dial .body-link")].map((a) => a.dataset.id));
   const P_SIZES = [["en", "", 390, 844], ["de", "de/", 390, 844], ["ja", "ja/", 390, 844], ["ar", "ar/", 390, 844], ["en", "", 1280, 800], ["de", "de/", 1280, 800]];
+  /* The one-line widths of the two callouts, measured headed (as CI and journey-local.sh run) in Chromium and in Firefox at 1280 on
+     the tree before the callout's wrapping change (72078891e~1, white-space:nowrap), and the same on the tree after it: 221 and
+     304. The earlier 224 and 308 were headless Chromium's (#187). Whether a callout fits is measured, not assumed from the
+     browser: where its left edge plus that width is inside the page's clientWidth (a classic 15px scrollbar takes 15px of a
+     390 window in headed Chromium, not in Firefox or on a phone) it is the same box on one line; where it is not, #178 wants
+     the text unchanged, the box inside the page, more rows than before and every break at a space. */
   const EN178 = {
-    390: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
-    1280: { "i-mot": ["Car MOT — Volvo V60\nT−16d · £54.85 · 2 documents", 224], "r-insurance": ["Home insurance renewal\nsuggested · renews in 51 days · ~£400.00", 308] },
+    390: { "i-mot": ["Car MOT \u2014 Volvo V60\nT\u221216d \u00b7 \u00a354.85 \u00b7 2 documents", 221], "r-insurance": ["Home insurance renewal\nsuggested \u00b7 renews in 51 days \u00b7 ~\u00a3400.00", 304] },
+    1280: { "i-mot": ["Car MOT \u2014 Volvo V60\nT\u221216d \u00b7 \u00a354.85 \u00b7 2 documents", 221], "r-insurance": ["Home insurance renewal\nsuggested \u00b7 renews in 51 days \u00b7 ~\u00a3400.00", 304] },
   };
   for (const [lang, path, width, height] of P_SIZES) {
     await run(`P ${lang} ${width}`, { context: { locale: "en-US", viewport: { width, height }, serviceWorkers: "block" }, stored: lang }, async (page) => {
@@ -1307,14 +1335,23 @@ try {
       if (!ids.includes("r-insurance")) bad.push("the dial has no r-insurance body (the suggestion)");
       check(`P1 ${lang} at ${width}: the dial's callout stays inside the window and its own box, for ${ids.length} bodies`, !bad.length, bad.length ? bad.slice(0, 3).join("; ") + (bad.length > 3 ? ` (+${bad.length - 3} more)` : "") : `${ids.length} callouts, widest ${Math.round(Math.max(...Object.values(seen).map((r) => r.box[2])))}px`);
       if (lang === "en") {
-        const b2 = [];
+        const b2 = [], cases = [];
         for (const [id, [text, w]] of Object.entries(EN178[width])) {
           const r = seen[id];
           if (!r) { b2.push(`${id}: not read`); continue; }
           if (r.text !== text) b2.push(`${id}: text ${JSON.stringify(r.text)}, want ${JSON.stringify(text)}`);
-          if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+          if (r.box[0] + w <= r.W) {
+            cases.push(`${id} one line`);
+            if (Math.abs(r.box[2] - w) > 2) b2.push(`${id}: box ${Math.round(r.box[2])}px wide, want ${w} (+-2)`);
+          } else {
+            cases.push(`${id} wraps (${Math.round(r.box[0])}+${w} does not fit ${r.W})`);
+            if (r.box[1] > r.W + 1) b2.push(`${id}: box right edge ${Math.round(r.box[1])} is past the page's ${r.W}`);
+            if (r.rows.length <= r.text.split("\n").length) b2.push(`${id}: ${r.rows.length} rows, want more than ${r.text.split("\n").length}`);
+            if (r.wordCuts.length) b2.push(`${id}: a word is cut at ${JSON.stringify(r.wordCuts)}`);
+            cases[cases.length - 1] += `: ${JSON.stringify(r.rows)}`;
+          }
         }
-        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before`, !b2.length, b2.length ? b2.join("; ") : "same text, same width");
+        check(`P2 en at ${width}: the callout's text and width for the suggestion and Car MOT are as before, or wrapped at spaces inside the page where one line does not fit`, !b2.length, b2.length ? b2.join("; ") : cases.join("; "));
       }
     });
   }
