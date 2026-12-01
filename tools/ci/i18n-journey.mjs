@@ -488,16 +488,32 @@ try {
   const rectOf = (sel) => (page) => page.evaluate((q) => { const e = [...document.querySelectorAll(q)].find((x) => x.offsetParent || getComputedStyle(x).position === "fixed"); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; }, sel);
   const CORNERS = { langs: ".langs", back: "#docspad .back", home: "#docspad .mark-row.home" };
   const corners = async (page) => Object.fromEntries(await Promise.all(Object.entries(CORNERS).map(async ([k, q]) => [k, await rectOf(q)(page)])));
-  const BEFORE = {
-    "1280x800": {
-      "de/": { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 182, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
-      root: { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 107, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+  /* Measured headed (the way CI and journey-local.sh run), one table per browser because they differ (Firefox's language menu is
+     2px wider), on the tree before #173: gitlab/dev at aad5b4213, with RTL_MEASURE=1 under Xvfb, HEADED=1, software GL (#187).
+     Headless figures are narrower: #docspad .back ends at 107 on the root and 182 on de/ there, 110 and 188 headed. */
+  const BEFORE_BY_BROWSER = {
+    chromium: {
+      "1280x800": {
+        "de/": { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+        root: { langs: { l: 24, r: 52, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+      },
+      "390x844": {
+        "de/": { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+        root: { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+      },
     },
-    "390x844": {
-      "de/": { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 182, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
-      root: { langs: { l: 16, r: 44, t: 52, b: 74 }, back: { l: 24, r: 107, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+    firefox: {
+      "1280x800": {
+        "de/": { langs: { l: 24, r: 54, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+        root: { langs: { l: 24, r: 54, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 1187, r: 1256, t: 16, b: 38 } },
+      },
+      "390x844": {
+        "de/": { langs: { l: 16, r: 46, t: 52, b: 74 }, back: { l: 24, r: 188, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+        root: { langs: { l: 16, r: 46, t: 52, b: 74 }, back: { l: 24, r: 110, t: 22, b: 36 }, home: { l: 297, r: 366, t: 16, b: 38 } },
+      },
     },
   };
+  const BEFORE = BEFORE_BY_BROWSER[BROWSER] || {};
   const measuring = !!process.env.RTL_MEASURE;
   const enterHome = async (page, path) => {
     await page.goto(`${SITE}${path}?preview#home`, { waitUntil: "load" });
