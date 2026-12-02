@@ -20,7 +20,7 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## journey L6 #116, Chromium: "the docs' Back is closed until the flight is ready, then opens" (preview): the descent never shows the dawn
 
 - 2026-11-05 · 0ad4298 · journey.mjs, Chromium, agent host (load average about 70), 5th of 5 runs, the same run as L1, L2 · body classes seen: instrument, arrived, ready-flight, holding, withdrawing, dispersing, showwarp, at-door, lit; passed in runs 1-4 on the same code, and in 5 of 5 at 4x CPU throttling straight after
-- 2026-11-24 · 3ecf0a1 · live:chromium 2/3, CI job 64233, MR !178 · failed once; the change touched only the names lint and its tests
+- 2026-11-24 · 3ecf0a1 · journey.mjs L6, second sighting, live:chromium 2/3, CI job 64233, MR !178 · failed once; the change touched only the names lint and its tests
 
 ## draw-live P2a, Firefox: "the real worker loads with no CSP violation, the flight is drawn in it and lands"
 
@@ -47,17 +47,12 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 
 ## draw-pixels P1b, Chromium: "demoFlight with two named households at 1500: pixel for pixel"
 
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job as freeze 5's sighting of that date; passed when re-run on the same code
+- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
 
 ## site-browser B1, Firefox: "a burst of 20 resizes draws the galaxy once"
 
 - 2026-11-21 · d4f224fe · !160 pipeline 5121 live:firefox 1/2 job 61241 · failed; passed when re-run on the same code
 - 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 1/2 job 63591 · failed; passed when re-run on the same code (job 63617)
-
-## asdawn, Firefox: "1280x800, asDawn, reduced motion: … the planet (10)"
-
-- 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 2/2 job 63592 · "10. under showdusk alone the planet is opacity 0" read 0.232 under reduced motion; passed when re-run on the same code (job 63616)
-- 2026-12-01 · 1037b1fa · local `sh tools/ci/journey-local.sh --browser firefox asdawn` while other browser tests ran on the host · the same check read 0.927586; passed when re-run on the same code
 
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 

@@ -9,8 +9,8 @@
  *     element's own inline tags, bare (<a>…</a>, <br/>): each is put back as the element has it, attributes and all,
  *     in order, so a translation can move a link but never change where it goes
  *   - the dusk's words (the door's farewell setting) from the catalogue, through tools/door-markup.mjs
- *   - the AI notice (the <template id="ai-notice">'s paragraph) at each <!-- ai-notice --> marker, and every element
- *     marked data-translated-only shown; the template itself and the root's auto-lang script left out (a language's
+ *   - the AI notice (the <template id="ai-notice">'s paragraph) at each <!-- ai-notice --> marker, and the docs'
+ *     "not translated" lines (data-translated-only) kept hidden, for pads.js to show; the template itself and the root's auto-lang script left out (a language's
  *     address never redirects), with that script's hash out of the policy
  *   - each language link (a[data-lang]) pointing at that language's page from here, the page's own one aria-current
  *   - every path to the site's files (src, href, data-href: assets/…, sw.js) one up, to the root's; a link to "./"
