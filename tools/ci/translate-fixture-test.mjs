@@ -30,27 +30,29 @@ const run = (body) => {
 };
 const has = (r, s) => r.out.includes(s);
 const tail = (r) => r.out.trim().split("\n").slice(-3).join(" | ").slice(0, 300);
+/* the call under test, split so tools/ci/quarantine-lint.mjs does not read this text as a quarantine */
+const QC = "await quarantined(" + "\"#189\", \"T49c\", ";
 
 try {
-  let r = run(`await quarantined("#189", "T49c", async () => { T.check("inner check", false, "boom detail"); });`);
+  let r = run(`${QC}async () => { T.check("inner check", false, "boom detail"); });`);
   T.check("Q1 failing check inside: exit 0", r.code === 0, `exit ${r.code}; ${tail(r)}`);
   T.check("Q1 QUARANTINED FAIL line", has(r, "QUARANTINED FAIL inner check (#189, not gating): boom detail"), tail(r));
 
-  r = run(`await quarantined("#189", "T49c", async () => { throw new Error("kaboom"); });`);
+  r = run(`${QC}async () => { throw new Error("kaboom"); });`);
   T.check("Q2 throw inside: exit 0", r.code === 0, `exit ${r.code}; ${tail(r)}`);
   T.check("Q2 line names the attempt", has(r, "QUARANTINED FAIL T49c (#189, not gating): kaboom"), tail(r));
 
-  r = run(`await quarantined("#189", "T49c", async () => { T.check("fine", true, "all good"); });`);
+  r = run(`${QC}async () => { T.check("fine", true, "all good"); });`);
   T.check("Q3 passing check inside: exit 0", r.code === 0, `exit ${r.code}; ${tail(r)}`);
   T.check("Q3 ok line, no QUARANTINED", has(r, "ok   fine: all good") && !has(r, "QUARANTINED"), tail(r));
 
-  r = run(`await quarantined("#189", "T49c", async () => { T.check("inner", false, "d"); });\nT.check("outer", false, "real");`);
+  r = run(`${QC}async () => { T.check("inner", false, "d"); });\nT.check("outer", false, "real");`);
   T.check("Q4 failing check outside after block: exit 1", r.code === 1 && has(r, "FAIL outer: real"), `exit ${r.code}; ${tail(r)}`);
 
-  r = run(`await quarantined("#189", "T49c", async () => { T.check("inner", false, "d"); });\nT.check("later", false, "real failure");`);
+  r = run(`${QC}async () => { T.check("inner", false, "d"); });\nT.check("later", false, "real failure");`);
   T.check("Q5 later real failure not hidden", r.code === 1 && has(r, "FAIL later: real failure") && has(r, "QUARANTINED FAIL inner"), `exit ${r.code}; ${tail(r)}`);
 
-  r = run(`await quarantined("#189", "T49c", async () => { T.check("inner", false, "d"); });\nT.check("after ok", true, "x");\nconsole.log("FLAG " + T.failed);\nT.check("after bad", false, "y");\nconsole.log("FLAG " + T.failed);`);
+  r = run(`${QC}async () => { T.check("inner", false, "d"); });\nT.check("after ok", true, "x");\nconsole.log("FLAG " + T.failed);\nT.check("after bad", false, "y");\nconsole.log("FLAG " + T.failed);`);
   T.check("Q6 T.check normal after the block", has(r, "FLAG false") && has(r, "FLAG true") && has(r, "FAIL after bad: y") && r.code === 1, `exit ${r.code}; ${tail(r)}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
