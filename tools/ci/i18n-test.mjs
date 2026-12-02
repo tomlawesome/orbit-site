@@ -824,7 +824,7 @@ await attempt("PL9 cjk space", async () => {
   check("PL9h zh-Hans: a space after {everywhere} is refused naming {everywhere}; none is accepted", eOk.status === 0 && eBad.status === 1 && /has a space beside \{everywhere\}/.test(eBad.text), `ok ${eOk.status}, bad ${eBad.status}: ${eBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
   const aOk = checkCats({ ja: { [ansIn]: "{group}の{answers}" } }), aBad = checkCats({ ja: { [ansIn]: "{group}の {answers}" } });
   check("PL9i ja: a space before {answers} is refused naming {answers}; none is accepted", aOk.status === 0 && aBad.status === 1 && /has a space beside \{answers\}/.test(aBad.text), `ok ${aOk.status}, bad ${aBad.status}: ${aBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
-  const gOk = checkCats({ "zh-Hans": { [ansIn]: "{answers} 在 {group} 中" } }), nOk = checkCats({ "zh-Hans": { "docs-answers": { other: "共 {n} 个回答" } } });
+  const gOk = checkCats({ "zh-Hans": { [ansIn]: "{answers}在 {group} 中" } }), nOk = checkCats({ "zh-Hans": { "docs-answers": { other: "共 {n} 个回答" } } });
   check("PL9j zh-Hans: a space beside {group} or {n} is still accepted", gOk.status === 0 && nOk.status === 0, `group ${gOk.status}: ${gOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}; n ${nOk.status}: ${nOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}`);
   const lib = await import(pathToFileURL(at("tools/i18n/lib.mjs")).href);
   check("PL9k a zh-Hans text with a space beside {count} is not refused (nothing fills {count})", lib.cjkSpace("共 {count} 个") === "", JSON.stringify(lib.cjkSpace("共 {count} 个")));
