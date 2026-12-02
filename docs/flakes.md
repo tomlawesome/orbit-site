@@ -59,7 +59,8 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 
 - 2026-11-25 · 0e80520f · local `sh tools/ci/node-tests.sh` on a loaded host (load about 49) · flight-2 done 894 ms after the held chore, the others within 136 ms; passed when re-run on the same code
 
-## translate-flow T49c: "the message says the retry batch was not sent and nothing was spent"
+## translate-flow T49c: "the message says the retry batch was not sent and nothing was spent" ([#189](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/189))
 
 - 2026-11-29 · f8bf7807 · !199 pipeline 5902 lint job 71783 · round 1 had not ended within its 1.2 s deadline, so the run stopped with the plain time-out message instead; passed when re-run on the same code (job 71857)
 - 2026-11-29 · 48e1cd92 · local node-tests.sh on a loaded host · the same cap message cut short; passed when the file was re-run alone on the same code
+- 2026-12-02 · e6927387e · !210 pipeline 6223 lint job 75208 · round 1 again missed its 1.2 s deadline on a busy runner, so the plain time-out message came instead; passed when re-run on the same code (job 75274)
