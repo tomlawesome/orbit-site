@@ -798,7 +798,7 @@ await attempt("PL8 migration result", async () => {
 });
 
 await attempt("PL9 cjk space", async () => {
-  const HOLES = "when|date|month|weekday|count", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
+  const HOLES = "when|date|month|weekday|ask|everywhere|answers", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
   const after = new RegExp(`\\{(?:${HOLES})\\}[ \\t\\u00a0]+${CJK}`, "u"), before = new RegExp(`${CJK}[ \\t\\u00a0]+\\{(?:${HOLES})\\}`, "u");
   const ja = json("assets/i18n/ja.json"), zh = json("assets/i18n/zh-Hans.json");
   const forms = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).filter((x) => typeof x === "string") : []);
@@ -816,6 +816,21 @@ await attempt("PL9 cjk space", async () => {
   check("PL9e the same spaced text in de.json is not refused for it", control.status === 0 && de.status === 0, `exit ${de.status}: ${de.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
   const note = "inbox-filed-note", okNote = checkCats({ ja: { [note]: "{file} を追加 · {date}" } }), badNote = checkCats({ ja: { [note]: "{file} · {date} に追加" } });
   check("PL9f a space beside {file} (Latin-filled) is accepted; one beside {date} is refused", control.status === 0 && okNote.status === 0 && badNote.status === 1, `ok ${okNote.status}, bad ${badNote.status}`);
+  /* #186: {ask}, {everywhere}, {answers} are word-filled too; {count} is not (nothing fills it) */
+  const none = "docs-none", noneIn = "docs-none-in", ansIn = "docs-answers-in";
+  const zOk = checkCats({ "zh-Hans": { [none]: "没有结果。换个词，或者{ask}。" } }), zBad = checkCats({ "zh-Hans": { [none]: "没有结果。换个词，或者 {ask}。" } });
+  check("PL9g zh-Hans: a space beside {ask} is refused naming {ask}; none is accepted", zOk.status === 0 && zBad.status === 1 && /has a space beside \{ask\}/.test(zBad.text), `ok ${zOk.status}, bad ${zBad.status}: ${zBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const eOk = checkCats({ "zh-Hans": { [noneIn]: "{group}中没有结果。换个词，{everywhere}或者{ask}。" } }), eBad = checkCats({ "zh-Hans": { [noneIn]: "{group}中没有结果。换个词，{everywhere} 或者{ask}。" } });
+  check("PL9h zh-Hans: a space after {everywhere} is refused naming {everywhere}; none is accepted", eOk.status === 0 && eBad.status === 1 && /has a space beside \{everywhere\}/.test(eBad.text), `ok ${eOk.status}, bad ${eBad.status}: ${eBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const aOk = checkCats({ ja: { [ansIn]: "{group}の{answers}" } }), aBad = checkCats({ ja: { [ansIn]: "{group}の {answers}" } });
+  check("PL9i ja: a space before {answers} is refused naming {answers}; none is accepted", aOk.status === 0 && aBad.status === 1 && /has a space beside \{answers\}/.test(aBad.text), `ok ${aOk.status}, bad ${aBad.status}: ${aBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const gOk = checkCats({ "zh-Hans": { [ansIn]: "{answers} 在 {group} 中" } }), nOk = checkCats({ "zh-Hans": { "docs-answers": { other: "共 {n} 个回答" } } });
+  check("PL9j zh-Hans: a space beside {group} or {n} is still accepted", gOk.status === 0 && nOk.status === 0, `group ${gOk.status}: ${gOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}; n ${nOk.status}: ${nOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}`);
+  const lib = await import(pathToFileURL(at("tools/i18n/lib.mjs")).href);
+  check("PL9k a zh-Hans text with a space beside {count} is not refused (nothing fills {count})", lib.cjkSpace("共 {count} 个") === "", JSON.stringify(lib.cjkSpace("共 {count} 个")));
+  check("PL9l the word-filled set is exactly when, date, month, weekday, ask, everywhere, answers", [...lib.WORD_HOLES].sort().join() === "answers,ask,date,everywhere,month,weekday,when", [...lib.WORD_HOLES].join());
+  const deAsk = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask}." }, ja: { [none]: "見つかりません。別の言葉か{ask}。" } }), deAsk2 = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask} bitte." } });
+  check("PL9m de: a space beside {ask} is accepted", deAsk.status === 0 && deAsk2.status === 0, `exit ${deAsk.status}/${deAsk2.status}: ${deAsk2.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
 });
 
 await attempt("PL10 arabic after the translate run", async () => {
