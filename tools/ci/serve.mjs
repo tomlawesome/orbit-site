@@ -1,7 +1,8 @@
 /*
  * The site, served as Pages serves it: the files as they are, from the
- * repository root, with nothing added. Used by the live journey in CI and
- * for a look at a change locally. No dependencies.
+ * repository root, with nothing added, and again under `/orbit-site/` as
+ * Pages serves a project site (the 404's loads, #192). Used by the live
+ * journey in CI and for a look at a change locally. No dependencies.
  *
  *   node tools/ci/serve.mjs [port]      default 8787
  */

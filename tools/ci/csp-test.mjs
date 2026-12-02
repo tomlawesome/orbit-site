@@ -486,6 +486,8 @@ const nfLive = async () => {
         want(live, "`.infall` did not get the class live within 5 s");
         const c = await o.page.evaluate(() => [...document.querySelectorAll("canvas")].map((e) => [e.width, e.getBoundingClientRect().width]));
         want(c.length === 6 && c.every(([a, b]) => a > 0 && b > 0), `${c.length} canvas(es), widths ${JSON.stringify(c)}; want six, each wider than 0`);
+        const painted = await o.page.evaluate(() => [...document.querySelectorAll("canvas")].filter((e) => { const x = e.getContext("2d"); return x && x.getImageData(0, 0, e.width, e.height).data.some((v) => v !== 0); }).length);
+        want(painted > 0, "no canvas has a painted pixel");
       });
     } finally { await o.ctx.close(); }
   }
