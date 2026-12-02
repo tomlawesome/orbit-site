@@ -49,7 +49,7 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 
 - 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
 
-## site-browser B1, Firefox and Chromium: "a burst of 20 resizes draws the galaxy once"
+## site-browser B1 [#191](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/191), Firefox and Chromium: "a burst of 20 resizes draws the galaxy once"
 
 - 2026-11-21 · d4f224fe · !160 pipeline 5121 live:firefox 1/2 job 61241 · failed; passed when re-run on the same code
 - 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 1/2 job 63591 · failed; passed when re-run on the same code (job 63617)
