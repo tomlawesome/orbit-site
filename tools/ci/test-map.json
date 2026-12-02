@@ -107,6 +107,7 @@
       "tools/door-markup.mjs",
       "tools/pages.mjs",
       "tools/ci/i18n-check.mjs",
+      "tools/ci/generated-marks.mjs",
       "tools/ci/test-map-check.mjs",
       "tools/ci/node-tests.sh",
       "tools/ci/journey-local.sh",
