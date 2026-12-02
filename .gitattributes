@@ -16,3 +16,5 @@ ja/index.html gitlab-generated linguist-generated
 pt/index.html gitlab-generated linguist-generated
 zh-Hans/index.html gitlab-generated linguist-generated
 assets/i18n/en.js gitlab-generated linguist-generated
+# the 404 page's words (#192), written by tools/pages.mjs; 404.html itself is hand-written between its generated slots, so unmarked
+assets/notfound/words.json gitlab-generated linguist-generated

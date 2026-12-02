@@ -19,6 +19,7 @@
       "index.html",
       "install.html",
       "404.html",
+      "assets/notfound/**",
       "assets/site.css",
       "assets/js/main.js",
       "assets/js/lang.js",

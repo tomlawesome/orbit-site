@@ -20,6 +20,8 @@ const TYPES = {
 
 createServer(async (req, res) => {
   let path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  /* Pages serves a project site under its name: /orbit-site/<path> is the file served at /<path> (404.html names its loads so) */
+  if (path === "/orbit-site" || path.startsWith("/orbit-site/")) path = path.slice("/orbit-site".length) || "/";
   if (path.endsWith("/")) path += "index.html";
   const file = join(ROOT, normalize(path));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }

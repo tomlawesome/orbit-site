@@ -337,5 +337,7 @@ export default {
  "inbox-reading-note": "Orbit is reading its document — it will appear for review when it's done",
  "inbox-from": "A message from {date}",
  "inbox-too-large": "too large · Its attachment was larger than Orbit can store. You can add the item yourself and attach the file from Documents.",
- "inbox-unreadable": "no readable document · It carried no document Orbit can read (PDFs work best). Nothing was kept."
+ "inbox-unreadable": "no readable document · It carried no document Orbit can read (PDFs work best). Nothing was kept.",
+ "notfound-line": "This page fell into a gravity well.",
+ "notfound-link": "plot a course home"
 };
