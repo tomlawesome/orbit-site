@@ -15,7 +15,7 @@
  *   L1  lang.js t(): placeholders filled; a missing key falls back to the key's English
  *   L2  lang.js pick(): stored beats languages; "de-AT" picks de; no match gives null; stored "en" gives null;
  *       "en" in languages means the root (null)
- *   N1  404.html says its line in German and English and has no <script>
+ *   N1  (#192) the 404 page in round 3's shape, from its build notes: see the block that starts at the N1 cases below
  *   P8  (#138, W1-F1) every key a script looks up with tr() that the German catalogue words differently is in the German
  *       page's own script catalogue (so tr() answers in German), including the year-ring's boiler-service, car-mot and
  *       home-insurance, which the markup also names
@@ -279,10 +279,130 @@ await attempt("PG pages --check with six built", async () => {
   check("PG every built language has its <lang>/index.html", !missing.length && builtKeys.length >= 7, `built ${JSON.stringify(builtKeys)}; missing ${JSON.stringify(missing)}`);
 });
 
-await attempt("N1 404", async () => {
+/* ---- #192 the 404 page in round 3's shape (a black hole, a language row), from the build notes alone ----
+ *   N1a   the file: exactly one <script>, src="/orbit-site/assets/notfound/sky.js" and defer, no inline script; the policy meta
+ *         byte-for-byte as before; no .ai-notice; <html> has no dir; at most 60 KB, and sky.js at most 6 KB
+ *   N1b   English: the first <h1> is "This page fell into a gravity well."; its link reads "plot a course home →" and goes to
+ *         https://tomlawesome.github.io/orbit-site/; en.json holds both words
+ *   N1c   the committed page and words.json agree with the committed catalogues (sections, row, lit rules, words.json)
+ *   N1d   a build over fixture catalogues: a section, a row entry and a lit rule for each language with both keys, in
+ *         languages.json order, English first in the row, only ar with dir="rtl" and ←; words.json equals the page
+ *   N1e   a language lacking either key (or holding it empty): no section, no row entry, no lit rule, not in words.json
+ *   N1f   no catalogue with the keys: no row at all, the page English alone, words.json English only
+ *   N1g   a changed catalogue makes `pages.mjs --check` exit 1 naming 404.html and words.json; unchanged, exit 0
+ */
+const { notfoundRoot, SETS, EN_LINE, EN_LINK } = await import(pathToFileURL(at("tools/ci/notfound-fixture.mjs")).href);
+const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />`;
+const SITE_ROOT = "https://tomlawesome.github.io/orbit-site/";
+const unesc = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const plain = (inner) => unesc(inner.replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+const block = (html, name) => (html.match(new RegExp(`<!-- slot:${name} -->([\\s\\S]*?)<!-- /slot:${name} -->`)) || [, null])[1];
+
+/* what the page and words.json must hold for the catalogues of `lookup(lang)` ({"notfound-line", "notfound-link"} or null) */
+const judge404 = (name, html, wordsText, lookup, langs) => {
+  const ok = Object.entries(langs).filter(([, l]) => l && l.built === true).map(([k, l]) => ({ k, l, cat: lookup(k) }))
+    .filter(({ cat }) => cat && typeof cat["notfound-line"] === "string" && cat["notfound-line"] !== "" && typeof cat["notfound-link"] === "string" && cat["notfound-link"] !== "");
+  const codes = Object.entries(langs).map(([k]) => k);
+  const sections = [...html.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section>/g)].map((m) => ({ attrs: m[1], inner: m[2], id: attr(`<x ${m[1]}>`, "id") })).filter((s) => s.id !== "en");
+  check(`${name} sections: exactly those of the languages with both keys, in languages.json order`, sections.map((s) => s.id).join() === ok.map((o) => o.k).join(), `page ${JSON.stringify(sections.map((s) => s.id))}, want ${JSON.stringify(ok.map((o) => o.k))}`);
+  const words = { en: { name: "English", line: EN_LINE, link: EN_LINK } };
+  for (const { k, l, cat } of ok) {
+    const s = sections.find((x) => x.id === k);
+    const rtl = l.dir === "rtl", arrow = rtl ? "←" : "→";
+    words[k] = { name: l.name, line: cat["notfound-line"], link: cat["notfound-link"], ...(rtl ? { dir: "rtl" } : {}) };
+    if (!s) { check(`${name} ${k}: a section`, false, "missing"); continue; }
+    const h1 = (s.inner.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/) || [])[1], a = (s.inner.match(/<a\b[^>]*>[\s\S]*?<\/a>/) || [])[0] || "";
+    check(`${name} ${k}: section lang="${k}", dir only on ar, the catalogue's line as its <h1>`, attr(`<x ${s.attrs}>`, "lang") === k && (rtl ? attr(`<x ${s.attrs}>`, "dir") === "rtl" : attr(`<x ${s.attrs}>`, "dir") === undefined) && h1 !== undefined && plain(h1) === cat["notfound-line"], `attrs ${s.attrs.trim()}, h1 ${JSON.stringify(h1)}`);
+    check(`${name} ${k}: the link has hreflang, an href ending /${k}/, the catalogue's words and ${arrow}`, attr(a, "hreflang") === k && (attr(a, "href") || "").startsWith("https://tomlawesome.github.io/orbit-site/") && (attr(a, "href") || "").endsWith(`/${k}/`) && plain(a) === `${cat["notfound-link"]} ${arrow}`, a);
+  }
+  const anchors = [...html.matchAll(/<a\b[^>]*\bhref="#([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ code: m[1], tag: m[0], text: plain(m[2]) }));
+  if (!ok.length) check(`${name} no row at all (no #<lang> entry, English included) when no language qualifies`, anchors.length === 0, JSON.stringify(anchors.map((a) => a.code)));
+  else {
+    check(`${name} row: English first, then the languages in languages.json order, each showing languages.json's name`, anchors.map((a) => a.code).join() === ["en", ...ok.map((o) => o.k)].join() && anchors.every((a) => a.code === "en" ? a.text === "English" : a.text === langs[a.code].name), JSON.stringify(anchors.map((a) => [a.code, a.text])));
+    check(`${name} row: every entry has lang and hreflang of its language`, anchors.every((a) => attr(a.tag, "lang") === a.code && attr(a.tag, "hreflang") === a.code), JSON.stringify(anchors.map((a) => a.tag).slice(0, 2)));
+  }
+  const lit = block(html, "lit"), rules = lit === null ? null : lit.split("}").map((r) => r.trim()).filter(Boolean);
+  check(`${name} slot:lit exists`, lit !== null, "no <!-- slot:lit --> block");
+  if (rules) for (const c of codes.filter((c) => c !== "en")) {
+    const n = rules.filter((r) => new RegExp(`#${c.replace(/[-]/g, "\\-")}(?![\\w-])`).test(r)).length;
+    const want = ok.some((o) => o.k === c) ? 1 : 0;
+    if (want || n) check(`${name} ${c}: ${want ? "one lit rule" : "no lit rule"}`, n === want, `${n} rule(s) name #${c}`);
+  }
+  let wj = null; try { wj = JSON.parse(wordsText); } catch { /* judged below */ }
+  check(`${name} words.json lists English first, then the same languages in the same order`, !!wj && Object.keys(wj).join() === Object.keys(words).join(), wj ? JSON.stringify(Object.keys(wj)) : "missing or not JSON");
+  check(`${name} words.json holds the catalogues' words (no arrows), dir "rtl" for ar only, nothing else`, !!wj && JSON.stringify(wj) === JSON.stringify(words), wj ? JSON.stringify(wj).slice(0, 160) : "missing");
+};
+
+await attempt("N1 404 file", async () => {
   const html = read("404.html");
-  check("N1a no <script>", !/<script\b/i.test(html), "404.html");
-  check("N1b has German and English", /Not in this world/.test(html) && /\b(nicht|Seite|diese|Welt|gefunden)\b/i.test(html), "both lines");
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+  check("N1a exactly one <script>, with src=\"/orbit-site/assets/notfound/sky.js\" and defer, and no inline script",
+    (html.match(/<script\b/gi) || []).length === 1 && scripts.length === 1 && attr(`<script ${scripts[0][1]}>`, "src") === "/orbit-site/assets/notfound/sky.js" && /\sdefer(\s|=|$)/.test(scripts[0][1]) && scripts[0][2].trim() === "", `${scripts.length} script(s): ${scripts.map((m) => m[1].trim()).join(" | ")}`);
+  const metas = tags(html, "meta").filter((t) => /http-equiv="Content-Security-Policy"/i.test(t));
+  check("N1a the policy meta is byte-for-byte what the page carried", metas.length === 1 && metas[0] === POLICY, JSON.stringify(metas));
+  check("N1a no .ai-notice", !/ai-notice/.test(html), "ai-notice");
+  check("N1a <html> has no dir", !/<html\b[^>]*\bdir\s*=/i.test(html), (html.match(/<html\b[^>]*>/i) || [""])[0]);
+  check("N1a 404.html is at most 60 KB", Buffer.byteLength(html) <= 60 * 1024, `${Buffer.byteLength(html)} bytes`);
+  check("N1a assets/notfound/sky.js exists and is at most 6 KB", existsSync(at("assets/notfound/sky.js")) && Buffer.byteLength(read("assets/notfound/sky.js")) <= 6 * 1024, existsSync(at("assets/notfound/sky.js")) ? `${Buffer.byteLength(read("assets/notfound/sky.js"))} bytes` : "does not exist");
+  const h1 = (html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/) || [])[1];
+  check("N1b the first <h1> is \"This page fell into a gravity well.\"", h1 !== undefined && plain(h1) === EN_LINE, JSON.stringify(h1));
+  const link = tags(html, "a").find((t) => attr(t, "href") === SITE_ROOT);
+  const body = link && (html.match(new RegExp(`${link.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([\\s\\S]*?)</a>`)) || [])[1];
+  check("N1b the English link reads \"plot a course home →\" and goes to the site", body !== undefined && plain(body) === `${EN_LINK} →`, JSON.stringify(body));
+  const e = json("assets/i18n/en.json");
+  check("N1b en.json holds notfound-line and notfound-link", e["notfound-line"] === EN_LINE && e["notfound-link"] === EN_LINK, JSON.stringify([e["notfound-line"], e["notfound-link"]]));
+});
+
+await attempt("N1 404 as committed", async () => {
+  const langs = json("tools/i18n/languages.json");
+  const cats = {};
+  for (const k of Object.keys(langs)) cats[k] = existsSync(at(`assets/i18n/${k}.json`)) ? json(`assets/i18n/${k}.json`) : null;
+  judge404("N1c committed", read("404.html"), existsSync(at("assets/notfound/words.json")) ? read("assets/notfound/words.json") : "", (k) => cats[k], langs);
+});
+
+await attempt("N1 404 over fixture catalogues", async () => {
+  const langs = json("tools/i18n/languages.json");
+  const f = notfoundRoot(SETS);
+  try {
+    check("N1d the build over the fixture catalogues exits 0", f.made.status === 0, f.made.text.trim().slice(0, 200));
+    const cats = {};
+    for (const k of Object.keys(langs)) cats[k] = JSON.parse(f.read(`assets/i18n/${k}.json`));
+    judge404("N1d fixture", f.read("404.html"), f.read("assets/notfound/words.json") || "", (k) => cats[k], langs);
+    const html = f.read("404.html");
+    check("N1d the fixture's escaped words stand as text (the line with & and < reads back whole)", /Brunnen &amp; &lt;weg&gt;/.test(html), "de line");
+    check("N1d only ar carries dir=\"rtl\", and ← only in ar's link", (html.match(/\bdir="rtl"/g) || []).length === 1 && (html.match(/←/g) || []).length === 1, `${(html.match(/\bdir="rtl"/g) || []).length} dir, ${(html.match(/←/g) || []).length} arrow(s)`);
+    const again = f.run(["--check"]);
+    check("N1g pages.mjs --check exits 0 when 404.html and words.json are fresh", again.status === 0, again.text.trim().slice(0, 200));
+    f.setCatalogue("de", { line: "Eine andere Zeile.", link: SETS.de.link });
+    const stale = f.run(["--check"]);
+    check("N1g a changed catalogue: --check exits 1 naming 404.html and words.json", stale.status === 1 && /404\.html/.test(stale.text) && /words\.json/.test(stale.text), `exit ${stale.status}: ${stale.text.trim().slice(0, 240).replace(/\n/g, " | ")}`);
+  } finally { f.cleanup(); }
+});
+
+await attempt("N1 404 with a language lacking a key", async () => {
+  const langs = json("tools/i18n/languages.json");
+  for (const [what, sets] of [["fr lacks the link", { ...SETS, fr: { line: SETS.fr.line } }], ["de lacks the line", { ...SETS, de: { link: SETS.de.link } }], ["ja holds an empty link", { ...SETS, ja: { line: SETS.ja.line, link: "" } }]]) {
+    const f = notfoundRoot(sets);
+    try {
+      const cats = {};
+      for (const k of Object.keys(langs)) cats[k] = JSON.parse(f.read(`assets/i18n/${k}.json`));
+      const gone = what.split(" ")[0], html = f.read("404.html"), wj = JSON.parse(f.read("assets/notfound/words.json") || "{}");
+      judge404(`N1e ${what}`, html, f.read("assets/notfound/words.json") || "", (k) => cats[k], langs);
+      check(`N1e ${what}: ${gone} has no section, no row entry, and is not in words.json`, !new RegExp(`id="${gone}"`).test(html) && !new RegExp(`href="#${gone}"`).test(html) && !(gone in wj), `section ${new RegExp(`id="${gone}"`).test(html)}, row ${new RegExp(`href="#${gone}"`).test(html)}, words ${gone in wj}`);
+    } finally { f.cleanup(); }
+  }
+});
+
+await attempt("N1 404 with no catalogue holding the keys", async () => {
+  const langs = json("tools/i18n/languages.json");
+  const f = notfoundRoot({});
+  try {
+    const cats = {};
+    for (const k of Object.keys(langs)) cats[k] = JSON.parse(f.read(`assets/i18n/${k}.json`));
+    judge404("N1f no keys", f.read("404.html"), f.read("assets/notfound/words.json") || "", (k) => cats[k], langs);
+    const html = f.read("404.html");
+    check("N1f the page is English alone: the English heading and link remain, no other section", /<h1\b/.test(html) && !/<section\b[^>]*\bid="(?!en")/.test(html) && html.includes(SITE_ROOT), "404.html");
+  } finally { f.cleanup(); }
 });
 
 /* ---- #173 Arabic, right to left (spec "Arabic right-to-left layout", sections 2 to 5; no browser) ----
@@ -798,7 +918,7 @@ await attempt("PL8 migration result", async () => {
 });
 
 await attempt("PL9 cjk space", async () => {
-  const HOLES = "when|date|month|weekday|count", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
+  const HOLES = "when|date|month|weekday|ask|everywhere|answers", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
   const after = new RegExp(`\\{(?:${HOLES})\\}[ \\t\\u00a0]+${CJK}`, "u"), before = new RegExp(`${CJK}[ \\t\\u00a0]+\\{(?:${HOLES})\\}`, "u");
   const ja = json("assets/i18n/ja.json"), zh = json("assets/i18n/zh-Hans.json");
   const forms = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).filter((x) => typeof x === "string") : []);
@@ -816,6 +936,21 @@ await attempt("PL9 cjk space", async () => {
   check("PL9e the same spaced text in de.json is not refused for it", control.status === 0 && de.status === 0, `exit ${de.status}: ${de.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
   const note = "inbox-filed-note", okNote = checkCats({ ja: { [note]: "{file} を追加 · {date}" } }), badNote = checkCats({ ja: { [note]: "{file} · {date} に追加" } });
   check("PL9f a space beside {file} (Latin-filled) is accepted; one beside {date} is refused", control.status === 0 && okNote.status === 0 && badNote.status === 1, `ok ${okNote.status}, bad ${badNote.status}`);
+  /* #186: {ask}, {everywhere}, {answers} are word-filled too; {count} is not (nothing fills it) */
+  const none = "docs-none", noneIn = "docs-none-in", ansIn = "docs-answers-in";
+  const zOk = checkCats({ "zh-Hans": { [none]: "没有结果。换个词，或者{ask}。" } }), zBad = checkCats({ "zh-Hans": { [none]: "没有结果。换个词，或者 {ask}。" } });
+  check("PL9g zh-Hans: a space beside {ask} is refused naming {ask}; none is accepted", zOk.status === 0 && zBad.status === 1 && /has a space beside \{ask\}/.test(zBad.text), `ok ${zOk.status}, bad ${zBad.status}: ${zBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const eOk = checkCats({ "zh-Hans": { [noneIn]: "{group}中没有结果。换个词，{everywhere}或者{ask}。" } }), eBad = checkCats({ "zh-Hans": { [noneIn]: "{group}中没有结果。换个词，{everywhere} 或者{ask}。" } });
+  check("PL9h zh-Hans: a space after {everywhere} is refused naming {everywhere}; none is accepted", eOk.status === 0 && eBad.status === 1 && /has a space beside \{everywhere\}/.test(eBad.text), `ok ${eOk.status}, bad ${eBad.status}: ${eBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const aOk = checkCats({ ja: { [ansIn]: "{group}の{answers}" } }), aBad = checkCats({ ja: { [ansIn]: "{group}の {answers}" } });
+  check("PL9i ja: a space before {answers} is refused naming {answers}; none is accepted", aOk.status === 0 && aBad.status === 1 && /has a space beside \{answers\}/.test(aBad.text), `ok ${aOk.status}, bad ${aBad.status}: ${aBad.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
+  const gOk = checkCats({ "zh-Hans": { [ansIn]: "{answers}在 {group} 中" } }), nOk = checkCats({ "zh-Hans": { "docs-answers": { other: "共 {n} 个回答" } } });
+  check("PL9j zh-Hans: a space beside {group} or {n} is still accepted", gOk.status === 0 && nOk.status === 0, `group ${gOk.status}: ${gOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}; n ${nOk.status}: ${nOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}`);
+  const lib = await import(pathToFileURL(at("tools/i18n/lib.mjs")).href);
+  check("PL9k a zh-Hans text with a space beside {count} is not refused (nothing fills {count})", lib.cjkSpace("共 {count} 个") === "", JSON.stringify(lib.cjkSpace("共 {count} 个")));
+  check("PL9l the word-filled set is exactly when, date, month, weekday, ask, everywhere, answers", [...lib.WORD_HOLES].sort().join() === "answers,ask,date,everywhere,month,weekday,when", [...lib.WORD_HOLES].join());
+  const deAsk = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask}." }, ja: { [none]: "見つかりません。別の言葉か{ask}。" } }), deAsk2 = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask} bitte." } });
+  check("PL9m de: a space beside {ask} is accepted", deAsk.status === 0 && deAsk2.status === 0, `exit ${deAsk.status}/${deAsk2.status}: ${deAsk2.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
 });
 
 await attempt("PL10 arabic after the translate run", async () => {

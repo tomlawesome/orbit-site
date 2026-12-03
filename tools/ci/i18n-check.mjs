@@ -79,6 +79,13 @@ for (const s of strings(index)) {
   else if (en[s.key] !== s.words) bad(`index.html: "${s.key}" says ${JSON.stringify(s.words).slice(0, 80)}, en.json ${JSON.stringify(en[s.key]).slice(0, 80)} (one key, one text)`);
 }
 
+/* 404.html (#192): its hand-written English is the catalogue's too, its keys are used, its English equals en.json's */
+for (const s of strings(read("404.html"))) {
+  named.add(s.key);
+  if (!Object.hasOwn(en, s.key)) bad(`404.html: data-i18n "${s.key}" is not in assets/i18n/en.json`);
+  else if (en[s.key] !== s.words) bad(`404.html: "${s.key}" says ${JSON.stringify(s.words).slice(0, 80)}, en.json ${JSON.stringify(en[s.key]).slice(0, 80)} (one key, one text)`);
+}
+
 /* the owner's disclosure line (<p class="made">) is never translated: ~/claude/EXCEPTIONS.md allows it as written,
    never reworded, so it has no key and every language's page carries it in English */
 if (/<p\b[^>]*\bclass="made"[^>]*\sdata-i18n|<p\b[^>]*\sdata-i18n[^>]*\bclass="made"/.test(index)) bad(`index.html: the disclosure line (p.made) carries data-i18n; it stays as the owner wrote it, untranslated`);

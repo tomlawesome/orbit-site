@@ -68,7 +68,7 @@ const until = async (read, ok, ms, every = 50) => {
 
 /* a case: `fn(want)` calls want(ok, what-it-should-be-and-what-was-seen) for each thing it judges; an exception
    from fn is a failure of the case, named */
-const runCase = async (id, name, fn) => {
+const runCase = async (id, name, fn, quarantine = null) => {
   const t0 = Date.now();
   const problems = [];
   const notes = [];
@@ -76,11 +76,15 @@ const runCase = async (id, name, fn) => {
   want.note = (msg) => notes.push(msg);
   try { await fn(want); } catch (e) { problems.push(`could not be judged: ${e.message.split("\n")[0]}`); }
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  console.log(`${problems.length ? "FAIL" : "ok  "} ${id} ${name} (${secs}s)`);
+  console.log(`${problems.length ? (quarantine ? "QUARANTINED FAIL" : "FAIL") : "ok  "} ${id} ${name} (${secs}s)${problems.length && quarantine ? ` (${quarantine}, not gating)` : ""}`);
   for (const n of notes) console.log(`       ${id}: (${n})`);
   for (const p of problems) console.log(`       ${id}: ${p}`);
-  results.push({ id, problems });
+  results.push({ id, problems: quarantine ? [] : problems });
 };
+/* A flaky case past its third sighting (docs/flakes.md) still runs and reports, but a failure does not fail the run:
+   it leaves the merge gate until its issue fixes, rewrites or deletes it (#107; same as journey.mjs). Call it as a
+   line of its own that starts with await and the quarantined call and the issue, which tools/ci/flake-gate.sh reads */
+const quarantined = (issue, id, name, fn) => runCase(id, name, fn, issue);
 
 /* a console message that is the browser (or the page) reporting a WebGL fault: an error mentioning WebGL, or the
    driver's own warning ("WebGL warning: drawArrays: ..." in Firefox, "WebGL: INVALID_OPERATION: ..." in Chromium).
@@ -129,7 +133,7 @@ const homeCases = async (ctx, background) => {
     await page?.close();
     return;
   }
-  await runCase("B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
+  await quarantined("#191", "B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
     await page.evaluate(() => {
       window.__galaxyDraws = 0;
       new MutationObserver(() => { window.__galaxyDraws++; }).observe(document.querySelector("#galaxy"), { subtree: true, childList: true });

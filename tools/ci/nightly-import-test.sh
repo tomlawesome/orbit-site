@@ -1804,6 +1804,23 @@ check "TR9 tr-hostile: no escape or bidi control survives into the description" 
 rc=0; [ -f "$aux/mr-body" ] && awk '$0 == "````" { f = !f; next } !f && ($0 ~ /^\// || $0 ~ /@everyone/ || $0 ~ /Closes/) { bad = 1 } END { exit bad }' "$aux/mr-body" || rc=1
 check "TR9 tr-hostile: the quick action, the mention and the closing keyword stay inside the fence" "$rc"
 
+# #192: the 404 page is written by pages.mjs from the catalogues like the language pages. In a translation whose German
+# catalogue holds the page's two keys (here every key of en.json, kept in English), the branch carries 404.html with a
+# German section and assets/notfound/words.json listing German, and the gate allows both paths (the job still exits 0).
+run_tr "$out" tr-ok dev schedule
+rcz=$rc
+rc=0; [ "$rcz" -eq 0 ] && [ -n "$trbranch" ] || rc=1
+check "TR10 translations on dev: the 404 scenario's publish exits 0 and makes its branch (exit $rcz)" "$rc"
+[ "$rc" -eq 0 ] || sed 's/^/     /' "$out"
+rc=0; [ -n "$trbranch" ] && "$realgit" diff --name-only "$basecommit" "$trbranch" | grep -qx '404.html' || rc=1
+check "TR10 the branch changes 404.html (staged after pages.mjs runs, and allowed)" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" diff --name-only "$basecommit" "$trbranch" | grep -qx 'assets/notfound/words.json' || rc=1
+check "TR10 the branch changes assets/notfound/words.json (staged, and allowed)" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:404.html" | grep -q '<section[^>]* id="de"' || rc=1
+check "TR10 404.html on the branch has the German section" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:assets/notfound/words.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if list(d)[:2]==["en","de"] else 1)' || rc=1
+check "TR10 words.json on the branch lists English, then German" "$rc"
+
 # #135 (amendments 5 and 6): publish_docs watches how far the German has fallen behind the English, from the page's own
 # stamp and the clock ($LAG_NOW when set), with no git history: the checkout is one commit, as the job's clone is.
 # Behind: the page is stamped before the English's generated. Stalled: behind, and the English changed 36 hours ago or
