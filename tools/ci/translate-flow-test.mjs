@@ -49,6 +49,7 @@
  *
  *   T49 (#159 D-S1) round 1 ends after the deadline with a retryable failure: the retry batch is not created, the Exit
  *       says it was not sent and nothing was spent
+ *       (all three gate; no wall-clock timing, #189)
  *
  *   R180 (#180) an item kept for its answer (rules broken after the retry, or refused) is sent again on the next run, three
  *       keeps in a row at most, the count stored beside it (the field's name is not fixed: tests go by behaviour and find
@@ -621,19 +622,25 @@ await T.attempt("T48", async () => {
   }
 });
 
-await T.attempt("T49", async () => {
-  /* #159 D-S1: round 1 ends only after the deadline, with one retryable failure. The retry round must not be sent:
-     one batch is created, the run stops with an Exit saying the retry batch was not sent and nothing was spent.
-     Timing: --timeout-minutes 0.02 is 1.2 s; the fake ends a batch on its 2nd poll and the poll waits 1.2 s. */
-  const fx = mkFixture(), fake = await startFake({ polls: 2, script: (cid, n, q, ans) => (cid === `${TOP}@de` && n === 1 ? { answer: dropStrong(ans) } : undefined) });
+const t49 = async (withMessage) => {
+  /* #159 D-S1: round 1 ends with one retryable failure and less than one poll interval is left before the deadline. The
+     retry round must not be sent: one batch is created, the run stops with an Exit saying the retry batch was not sent and
+     nothing was spent. No wall-clock timing (#189): the fake ends the batch on its first poll, which is made before any
+     sleep, and the poll interval (3600 s) is longer than the whole default deadline (50 min = 3000 s), so "less than one
+     poll left" is true by arithmetic however slow the runner is. */
+  const fx = mkFixture(), fake = await startFake({ script: (cid, n, q, ans) => (cid === `${TOP}@de` && n === 1 ? { answer: dropStrong(ans) } : undefined) });
   try {
-    const r = await runTool(fx, ["--api-base", fake.url, "--report", fx.report, "--poll-seconds", "1.2", "--langs", "de", "--timeout-minutes", "0.02"]);
-    T.check("T49a round 1 ended after the deadline with a retryable failure: create is called once, not twice", !r.notBuilt && fake.posts === 1 && fake.batches.length === 1, `${fake.posts} batches created`);
-    T.check("T49b the run stops with a non-zero exit", !r.notBuilt && r.code !== 0 && r.code !== null, `exit ${r.code}`);
+    const r = await runTool(fx, ["--api-base", fake.url, "--report", fx.report, "--poll-seconds", "3600", "--langs", "de"]);
+    if (!withMessage) {
+      T.check("T49a round 1 ended after the deadline with a retryable failure: create is called once, not twice", !r.notBuilt && fake.posts === 1 && fake.batches.length === 1, `${fake.posts} batches created`);
+      T.check("T49b the run stops with a non-zero exit", !r.notBuilt && r.code !== 0 && r.code !== null, `exit ${r.code}`);
+      return;
+    }
     const out = `${r.out || ""}${r.err || ""}`;
     T.check("T49c the message says the retry batch was not sent and nothing was spent", /retry batch (was )?not sent/i.test(out) && /nothing (was )?spent/i.test(out), out.slice(-300));
   } finally { await fake.close(); fx.cleanup(); }
-});
+};
+await T.attempt("T49", async () => { await t49(false); await t49(true); });
 
 /* ---- #180: an item kept for its answer (rules broken after the retry, or refused) is sent again on the next run, 3 runs
    in a row at most; the count is stored beside the item. The field's name is the spec's to leave open, so these cases go by

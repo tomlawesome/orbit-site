@@ -37,7 +37,7 @@ node --experimental-vm-modules --no-warnings -e '
     console.log(`   ${f} does not parse: ${why.name}: ${why.message}`);
     process.exitCode = 1;
   }
-' sw.js assets/js/*.js assets/i18n/*.js assets/door/*.js tests/*.js tools/*.mjs tools/i18n/*.mjs tools/ci/*.mjs || fail=1
+' sw.js assets/js/*.js assets/i18n/*.js assets/door/*.js assets/notfound/*.js tests/*.js tools/*.mjs tools/i18n/*.mjs tools/ci/*.mjs || fail=1
 fi
 
 if on refs; then
@@ -48,6 +48,15 @@ for page in index.html de/index.html install.html 404.html tests/index.html; do
     [ -e "$(dirname "$page")/$ref" ] || { echo "   $page -> $ref is missing"; exit 1; }
   done || fail=1
 done
+# 404.html is served by Pages at every missing address, at any depth, so what it loads is named from the root with the
+# site's base (#192): a path under /orbit-site/ must exist in the repository with that base removed, and a loading
+# src or href (script, stylesheet) that is relative, or root-anchored elsewhere, would break below the root
+grep -o -E '<(script|link)\b[^>]*>' 404.html | grep -o -E '(src|href)="[^"]+"' | sed -E 's/^[a-z]+="//; s/"$//' | sort -u | while read -r ref; do
+  case "$ref" in
+    /orbit-site/*) [ -e "${ref#/orbit-site/}" ] || { echo "   404.html -> $ref is missing (as ${ref#/orbit-site/})"; exit 1; } ;;
+    *) echo "   404.html loads $ref: a load in 404.html must be root-absolute under /orbit-site/ (Pages serves it at any depth)"; exit 1 ;;
+  esac
+done || fail=1
 # and index.html's modulepreload list is the module graph of its entry (#162): every module main.js reaches by a static
 # import or re-export, and no other. Left out on purpose, because they are not in that graph: dynamic import() (planets3d.js,
 # loaded when wanted) and workers (new Worker: draw-worker.js, sun-worker.js, world-worker.js, loaded by their own thread)
@@ -125,6 +134,8 @@ node tools/door-markup.mjs --check || fail=1
 # and so does each language's page (#125): tools/pages.mjs writes de/index.html from index.html and the catalogues,
 # with the door's markup in that language; the catalogues, the page, the scripts and the auto-lang script agree
 node tools/pages.mjs --check || fail=1
+# and what it writes is marked generated, the root page is not (#184)
+node tools/ci/generated-marks.mjs || fail=1
 node tools/ci/i18n-check.mjs || fail=1
 fi
 
@@ -442,7 +453,7 @@ for (const f of ["index.html", "de/index.html", "404.html", "install.html", ...l
   for (const m of t.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi)) code(f, m[1]);
 }
 for (const f of list("assets", /\.css$/).filter((f) => !f.startsWith("assets/docs/"))) css(f, blank(fs.readFileSync(f, "utf8"), /\/\*[\s\S]*?\*\//g), false);
-for (const f of ["sw.js", ...list("assets/js", /\.js$/), ...list("tests", /\.js$/)]) {
+for (const f of ["sw.js", ...list("assets/js", /\.js$/), ...list("assets/notfound", /\.js$/), ...list("tests", /\.js$/)]) {
   const t = fs.readFileSync(f, "utf8");
   tags(f, t); css(f, t, true); code(f, t);
 }

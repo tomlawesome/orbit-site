@@ -12,7 +12,7 @@
 # The shared check for personal details (ai/agent-infra#32, #110): one set of
 # rules for every project, kept on the agent host and read by the job from a
 # file the runner host mounts. ci-split allows this include and, beside it,
-# the two shared snippets below, nothing else (ADR-0005). The ref is the commit the tag names, not the tag: a protected
+# the three shared snippets below, nothing else (ADR-0005). The ref is the commit the tag names, not the tag: a protected
 # tag can be deleted and made again on other code, a commit cannot move.
 # PRIVATE_DETAILS_SHA below names the same commit, so the script the job runs
 # is the pinned one too. Moving to a new tag moves both and the comment together.
@@ -32,6 +32,14 @@ include:
   - project: ai/agent-infra
     ref: 063b5b95a96b139b0a858bb009466456a19e5674 # batch-intake/v1
     file: scripts/batch-intake/ci-template.yml
+  # A push to `dev`, the merge landing, runs the fast checks only: scan:gitleaks
+  # and private-details, which see the merge commit GitLab writes and no merge
+  # request pipeline sees (ai/agent-infra#113, owner answer 53a, 2026-12-01).
+  # Every other job that a push could start takes the snippet's job_rule; the
+  # schedule-only jobs cannot match a push. Pinned to the commit the tag names:
+  - project: ai/agent-infra
+    ref: 1dca70057bd93f68ded22c6b159f315c987c1663 # dev-landing/v1
+    file: scripts/dev-landing/ci-template.yml
 
 stages:
   - ready # release_readiness, on a promotion merge request only
@@ -50,6 +58,8 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
+    # first: a push to `dev` makes the landing pipeline (ai/agent-infra#113)
+    - !reference [.dev-landing, workflow_rules]
     - !reference [.catchup-check, workflow_rules]
     - !reference [.batch-intake, workflow_rules]
     # Tags publish nothing here: Pages serves a branch.
@@ -76,8 +86,9 @@ workflow:
       when: never
     # Pushes start a pipeline on main and hotfix branches only; a working
     # branch's first push would otherwise run twice (orbit #829). A push to
-    # `dev` starts none either: the merge request that landed it merged on a
-    # green pipeline, so that pipeline is the one run (ai/agent-infra#113).
+    # `dev` was admitted above, by the dev-landing rule, for the fast checks
+    # only; the merge request that landed it is the one full run
+    # (ai/agent-infra#113, owner answer 53a).
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH !~ /^hotfix\//
       when: never
     - if: $CI_COMMIT_BRANCH
@@ -152,6 +163,7 @@ lint:
     # `live:chromium` adds Chromium's and `coverage` checks them against the floors (#14).
     COVERAGE_DIR: coverage
   rules:
+    - !reference [.dev-landing, job_rule]
     - *not_scheduled
     - when: on_success
   artifacts:
@@ -189,6 +201,7 @@ lint:test:
   stage: lint
   image: $NODE_IMAGE
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - !reference [.batch-intake, job_rule]
     - *not_translation
@@ -208,6 +221,7 @@ lint:import:
   stage: lint
   image: $NODE_IMAGE
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - !reference [.batch-intake, job_rule]
     - *not_translation
@@ -228,6 +242,7 @@ lint:duplication:
   stage: lint
   image: $NODE_IMAGE
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -248,6 +263,7 @@ lint:duplication:
 # .gitleaksignore holds the accepted fingerprints.
 scan:gitleaks:
   stage: lint
+  timeout: 5m
   image:
     name: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     entrypoint: [""]
@@ -268,6 +284,7 @@ scan:gitleaks:
 # name the assistant's account, which no path entry can allow.
 private-details:
   stage: lint
+  timeout: 5m
   needs: []
   # the template names the image by tag only; pinned here by digest, the same
   # gitleaks release scan:gitleaks runs, so a repointed tag cannot run with the
@@ -304,6 +321,7 @@ scan:trivy:
     paths:
       - .trivycache/
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule" && $TRIVY == "true"
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -323,6 +341,7 @@ scan:zizmor:
     name: ghcr.io/zizmorcore/zizmor:1.31.1@sha256:42d409dbb851d4c5d35a058cf042b828bea1e3f2884378c526eb0974780e18d9
     entrypoint: [""]
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -335,6 +354,7 @@ scan:actionlint:
     name: docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
     entrypoint: [""]
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -351,6 +371,7 @@ scan:shellcheck:
   image:
     name: docker.io/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -367,6 +388,7 @@ flake-check:
   image:
     name: docker.io/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -378,6 +400,7 @@ scan:ruff:
   image:
     name: ghcr.io/astral-sh/ruff:0.17.3-alpine@sha256:ee6d979c4e410a67b3057b6918bf8c0a7a36dbe6357e21cefb41d3f46d0b9c46
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - *not_scheduled
     - when: on_success
@@ -406,6 +429,7 @@ live:firefox:
   needs: [{ job: release_readiness, optional: true }]
   parallel: 2
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - !reference [.batch-intake, job_rule]
     - *not_translation
@@ -425,6 +449,7 @@ live:chromium:
   needs: [{ job: release_readiness, optional: true }]
   parallel: 3
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - !reference [.batch-intake, job_rule]
     - *not_translation
@@ -456,6 +481,7 @@ coverage:
   image: $NODE_IMAGE
   needs: [lint, live:chromium]
   rules:
+    - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - !reference [.batch-intake, job_rule]
     - *not_translation

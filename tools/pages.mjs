@@ -9,8 +9,8 @@
  *     element's own inline tags, bare (<a>…</a>, <br/>): each is put back as the element has it, attributes and all,
  *     in order, so a translation can move a link but never change where it goes
  *   - the dusk's words (the door's farewell setting) from the catalogue, through tools/door-markup.mjs
- *   - the AI notice (the <template id="ai-notice">'s paragraph) at each <!-- ai-notice --> marker, and every element
- *     marked data-translated-only shown; the template itself and the root's auto-lang script left out (a language's
+ *   - the AI notice (the <template id="ai-notice">'s paragraph) at each <!-- ai-notice --> marker, and the docs'
+ *     "not translated" lines (data-translated-only) kept hidden, for pads.js to show; the template itself and the root's auto-lang script left out (a language's
  *     address never redirects), with that script's hash out of the policy
  *   - each language link (a[data-lang]) pointing at that language's page from here, the page's own one aria-current
  *   - every path to the site's files (src, href, data-href: assets/…, sw.js) one up, to the root's; a link to "./"
@@ -19,6 +19,11 @@
  *     every key of the catalogue no element of the page names, and every key a script names (tr() and plural() read only
  *     this; a plural key's value is its object of plural category to text, as the catalogue holds it)
  * and assets/i18n/en.js, the English catalogue as a module for lang.js (a JSON module would need a newer browser).
+ *
+ * It also writes the 404 page's generated parts (#192): in 404.html the slots slot:langs (a section per language), slot:row (the
+ * language names) and slot:lit (the lit name's rules), and assets/notfound/words.json (the words, for the app's own 404). A
+ * language whose catalogue lacks either of the page's two keys, notfound-line and notfound-link, is pending: it has no
+ * section, row entry or lit rule (a name that swapped to English would do nothing); with none ready the row is left out.
  *
  *   node tools/pages.mjs            writes de/index.html (each language's) and assets/i18n/en.js
  *   node tools/pages.mjs --check    exits 1 if any differs from what it would write
@@ -147,12 +152,48 @@ export const englishModule = (en) => `/* written by tools/pages.mjs from assets/
 export const allLanguages = () => JSON.parse(readFileSync(join(ROOT, "tools/i18n/languages.json"), "utf8"));
 export const languages = () => Object.entries(allLanguages()).filter(([, l]) => l && l.built === true).map(([k]) => k).sort();
 
+/* 404.html with its slots filled (#192), and words.json: for each built language, in languages.json order, whose catalogue
+   holds both keys as non-empty text. `cats` maps a language code to its catalogue (or null). A missing slot is an error. */
+const LIT = "#e9edf8";
+export function notfound(html, cats, all = allLanguages()) {
+  const en = cats.en || {};
+  const ready = Object.entries(all).filter(([k, l]) => l && l.built === true && cats[k]
+    && ["notfound-line", "notfound-link"].every((key) => typeof cats[k][key] === "string" && cats[k][key] !== ""));
+  const words = { en: { name: "English", line: en["notfound-line"], link: en["notfound-link"] } };
+  const sections = [], names = [], lit = [];
+  for (const [k, l] of ready) {
+    const line = cats[k]["notfound-line"], link = cats[k]["notfound-link"], rtl = l.dir === "rtl";
+    words[k] = { name: l.name, line, link, ...(rtl ? { dir: "rtl" } : {}) };
+    sections.push(`    <section class="l" id="${escAttr(k)}" lang="${escAttr(k)}"${rtl ? ' dir="rtl"' : ""}>\n      <h1>${escText(line)}</h1>\n      <p><a hreflang="${escAttr(k)}" href="https://tomlawesome.github.io/orbit-site/${escAttr(k)}/">${escText(link)} ${rtl ? "←" : "→"}</a></p>\n    </section>`);
+    names.push(`      <li><a lang="${escAttr(k)}" hreflang="${escAttr(k)}" href="#${escAttr(k)}">${escText(l.name)}</a></li>`);
+    lit.push(`    .words:has(#${k}:target) .others a[href="#${k}"]{color:${LIT}}`);
+  }
+  /* a slot inside <style> has its markers in CSS comments, so no stray token (slot:lit, -->) joins the next rule's selector */
+  const fill = (src, name, body, css = false) => {
+    const [o, c] = css ? ["/* ", " */"] : ["", ""];
+    const re = new RegExp(`([ \\t]*)(?:/\\* )?<!-- slot:${name} -->(?: \\*/)?[\\s\\S]*?(?:/\\* )?<!-- /slot:${name} -->(?: \\*/)?`);
+    const m = re.exec(src);
+    if (!m) throw new Error(`404.html: no <!-- slot:${name} --> … <!-- /slot:${name} --> markers (mistyped, or lost?)`);
+    return src.replace(re, () => `${m[1]}${o}<!-- slot:${name} -->${c}${body ? `\n${body}` : ""}\n${m[1]}${o}<!-- /slot:${name} -->${c}`);
+  };
+  const row = names.length ? `    <ul class="others" aria-label="Languages">\n      <li><a lang="en" hreflang="en" href="#en">English</a></li>\n${names.join("\n")}\n    </ul>` : "";
+  let out = fill(html, "langs", sections.join("\n"));
+  out = fill(out, "row", row);
+  out = fill(out, "lit", lit.join("\n"), true);
+  return { html: out, words: JSON.stringify(words, null, 1) + "\n" };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const check = process.argv.includes("--check");
   const read = (p) => (existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), "utf8") : null);
   const index = read("index.html");
   const want = { "assets/i18n/en.js": englishModule(JSON.parse(read("assets/i18n/en.json"))) };
   for (const lang of languages()) want[`${lang}/index.html`] = build(index, JSON.parse(read(`assets/i18n/${lang}.json`)), lang);
+  const cats = {};
+  for (const k of ["en", ...Object.keys(allLanguages())]) { const t = read(`assets/i18n/${k}.json`); cats[k] = t ? JSON.parse(t) : null; }
+  const nf = notfound(read("404.html"), cats);
+  want["404.html"] = nf.html;
+  want["assets/notfound/words.json"] = nf.words;
   let stale = 0;
   for (const [p, body] of Object.entries(want)) {
     if (read(p) === body) continue;

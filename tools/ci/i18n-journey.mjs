@@ -1220,7 +1220,7 @@ try {
       const pending = !isPlural177(cat176(lang)["repeat-every-months"]), enEvery = CAT177["repeat-every-months"].other.replace("{n}", "6");
       if (pending) { if (every6.replace(/[\u2068\u2069]/g, "") !== marked177(enEvery)) bad.push(`pending (no "repeat-every-months" entry in ${lang}.json): want the English phrase marked ${JSON.stringify(marked177(enEvery))} (page isolates stripped), got ${JSON.stringify(every6)}`); }
       else {
-        if (!every6.includes(sixMonths)) bad.push(`the period ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
+        if (!every6.replace(/[\u2068\u2069]/g, "").includes(sixMonths)) bad.push(`the period (page isolates stripped) ${JSON.stringify(every6)} lacks Intl's "6 months" ${JSON.stringify(sixMonths)}`);
         if (lang === "de" && /\bmonths?\b/.test(strip177(every6))) bad.push("an English 'months' stands unmarked");
       }
       verdict177(`N4f ${lang}: "every 6 months" ${pending ? "is the marked English phrase while the entry is pending translation (#182)" : "holds the month count as Intl.NumberFormat writes it (unit month, long) in the page's language"}`, bad, every6);

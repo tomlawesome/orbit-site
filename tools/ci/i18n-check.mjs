@@ -1,7 +1,7 @@
 /*
  * The languages agree (#125), run by the lint (door section, beside tools/pages.mjs --check):
- *   - every catalogue (assets/i18n/<lang>.json) of a language in tools/i18n/languages.json, built or not, has exactly
- *     en.json's keys, each non-empty with the same {placeholders} and the same bare inline tags (a translation may
+ *   - every catalogue (assets/i18n/<lang>.json) of a language in tools/i18n/languages.json, built or not, has en.json's keys
+ *     and no others (a key with no hash in its state may be absent: pending translation, shown in English), each non-empty with the same {placeholders} and the same bare inline tags (a translation may
  *     move a link, never add or drop one); a built language has one. A count's wording (#179) is a plural entry, an object
  *     of CLDR plural category to such a text: where en.json has one, a catalogue has one with the categories the language
  *     needs, {n} in every form but a single-number one ("one document"); and in Chinese and Japanese no space stands between
@@ -77,6 +77,13 @@ for (const s of strings(index)) {
   if (isPlural(en[s.key])) bad(`index.html: ${s.kind === "text" ? "data-i18n" : `data-i18n-attr ${s.kind}`} "${s.key}" is a plural key: markup has no number, a count is written by a script with plural()`);
   else if (!Object.hasOwn(en, s.key)) bad(`index.html: ${s.kind === "text" ? "data-i18n" : `data-i18n-attr ${s.kind}`} "${s.key}" is not in assets/i18n/en.json`);
   else if (en[s.key] !== s.words) bad(`index.html: "${s.key}" says ${JSON.stringify(s.words).slice(0, 80)}, en.json ${JSON.stringify(en[s.key]).slice(0, 80)} (one key, one text)`);
+}
+
+/* 404.html (#192): its hand-written English is the catalogue's too, its keys are used, its English equals en.json's */
+for (const s of strings(read("404.html"))) {
+  named.add(s.key);
+  if (!Object.hasOwn(en, s.key)) bad(`404.html: data-i18n "${s.key}" is not in assets/i18n/en.json`);
+  else if (en[s.key] !== s.words) bad(`404.html: "${s.key}" says ${JSON.stringify(s.words).slice(0, 80)}, en.json ${JSON.stringify(en[s.key]).slice(0, 80)} (one key, one text)`);
 }
 
 /* the owner's disclosure line (<p class="made">) is never translated: ~/claude/EXCEPTIONS.md allows it as written,
