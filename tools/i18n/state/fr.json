@@ -310,7 +310,9 @@
     "inbox-reading-note": "b7dbd45480391463",
     "inbox-from": "8735b08a6d461915",
     "inbox-too-large": "e465b2df7c616956",
-    "inbox-unreadable": "731fb35ce130c68c"
+    "inbox-unreadable": "731fb35ce130c68c",
+    "notfound-line": "02c1cc34a1c5983a",
+    "notfound-link": "c81c300dc1c65e99"
   },
   "kept": []
 }
