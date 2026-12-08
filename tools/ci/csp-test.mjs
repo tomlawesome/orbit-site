@@ -40,7 +40,9 @@
  *   B2  (#192) scripts on: within 5 s `.infall` has class `live` and all six canvases have a non-zero width
  *   B3  (#192) scripts off (the browser's JavaScript disabled): the same heading, link and switching work, `.infall` is not live,
  *       and no canvas is painted
- *   B4  (#192) reduced motion: `.infall` never gets `live` and `.debris` is not displayed (checked 5 s after load; the door has loaded)
+ *   B4  (#192) reduced motion: once the page has loaded, no canvas is painted, `.infall` is not live and `.debris` is not displayed.
+ *       sky.js is deferred and paints its first canvas as it runs, before `load`, so there is nothing to wait for. Control: sky.js
+ *       answered 200 and the page threw no error
  *   S1  (#92) each page's policy lists 'self' and nothing else as a source for scripts (plus the hashes of its own
  *       inline scripts), styles ('unsafe-inline' may stay for styles) and fonts: no outside host, no scheme-only
  *       source such as https:, no wildcard
@@ -475,6 +477,7 @@ const nfSwitching = async () => {
 };
 
 const nfDrawn = () => document.querySelector(".infall")?.classList.contains("live");
+const nfPainted = () => [...document.querySelectorAll("canvas")].filter((c) => { const x = c.getContext("2d"); if (!x) return true; return x.getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0); }).length;
 const nfLive = async () => {
   if (wanted("B2")) {
     const o = await open();
@@ -506,7 +509,7 @@ const nfLive = async () => {
           s = await nfSettle(page, code);
           want(s.visible.join() === code && s.lit === code, `clicking ${code}: visible ${JSON.stringify(s.visible)}, lit ${s.lit}`);
         }
-        const painted = await page.evaluate(() => [...document.querySelectorAll("canvas")].filter((c) => { const x = c.getContext("2d"); if (!x) return true; return x.getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0); }).length);
+        const painted = await page.evaluate(nfPainted);
         want(painted === 0, `${painted} canvas(es) painted with scripts off`);
         want(!(await page.evaluate(nfDrawn)), "`.infall` has class live with scripts off");
       });
@@ -515,10 +518,14 @@ const nfLive = async () => {
   if (wanted("B4")) {
     const o = await open({ reducedMotion: "reduce" });
     try {
-      await judge("B4", "404 page, reduced motion: `.infall` never gets live and `.debris` is not displayed", async (want) => {
+      await judge("B4", "404 page, reduced motion: no canvas is painted, `.infall` is not live and `.debris` is not displayed", async (want) => {
         await nfServe(o.page);
         await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
-        await sleep(1500);
+        const sky = o.responses.filter((r) => r.path === "/orbit-site/assets/notfound/sky.js").map((r) => r.status);
+        want(sky.join() === "200", `control: sky.js answered ${sky.join() || "never (not asked for)"}, want 200 once`);
+        want(!o.errors.length, `control: the page threw an error, so sky.js may not have run: ${o.errors[0]}`);
+        const painted = await o.page.evaluate(nfPainted);
+        want(painted === 0, `${painted} canvas(es) painted under reduced motion`);
         want(!(await o.page.evaluate(nfDrawn)), "`.infall` has class live under reduced motion");
         const d = await o.page.evaluate(() => [...document.querySelectorAll(".debris")].map((e) => getComputedStyle(e).display));
         want(d.length > 0, "control: the page has no .debris, so its hiding cannot be judged");

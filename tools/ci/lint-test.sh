@@ -2206,7 +2206,10 @@ site_case "an outside frame in install.html" install.html '<iframe src="https://
 site_case "an outside @font-face in a style in 404.html" 404.html '<style>@font-face{font-family:Z;src:url(https://fonts.example.invalid/z.woff2) format("woff2")}</style>' "404.html"
 site_case "an outside @import in a style in index.html" index.html '<style>@import url("https://fonts.example.invalid/f.css");</style>' "index.html"
 site_ok "a local stylesheet link in index.html" index.html '<link rel="stylesheet" href="assets/site.css" />'
-site_ok "a local script in 404.html" 404.html '<script src="assets/js/main.js"></script>'
+# 404.html is served at any depth, so its loads are named from the root with the site's base (#192, #195)
+site_ok "a local script in 404.html, root-absolute" 404.html '<script src="/orbit-site/assets/js/main.js"></script>'
+site_case "a relative script in 404.html" 404.html '<script src="assets/js/main.js"></script>' "404.html loads assets/js/main.js: a load in 404.html must be root-absolute"
+site_case "a root-absolute script in 404.html that does not exist" 404.html '<script src="/orbit-site/assets/js/no-such.js"></script>' "404.html -> /orbit-site/assets/js/no-such.js is missing"
 site_ok "a local @font-face in a style in 404.html" 404.html '<style>@font-face{font-family:Z;src:url(assets/img/mark.svg)}</style>'
 site_ok "a link to another site in index.html" index.html '<a href="https://example.invalid/credit" target="_blank" rel="noopener">credit</a>'
 site_ok "an outside address as text in index.html" index.html '<p>curl -fsSL https://example.invalid/get.sh | sh</p>'
