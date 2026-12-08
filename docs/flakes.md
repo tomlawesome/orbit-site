@@ -58,3 +58,11 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
 - 2026-11-25 · 0e80520f · local `sh tools/ci/node-tests.sh` on a loaded host (load about 49) · flight-2 done 894 ms after the held chore, the others within 136 ms; passed when re-run on the same code
+
+## scan:trivy: the vulnerability database download times out (host)
+
+- 2026-12-07 · 79fd2f2b · !218 pipeline 6747 scan:trivy job 80942 · the download from mirror.gcr.io timed out after 5 minutes, before anything was scanned; passed when re-run on the same code (job 80969)
+
+## Runner too slow preparing a container: the 5-minute scans time out (host)
+
+- 2026-12-08 · 42760909 · !222 pipeline 6782, scan:gitleaks (job 81130) and private-details (job 81128) · both reached their 5-minute limit while the runner was preparing the container, before scanning; passed when re-run on the same code (jobs 81167, 81168)
