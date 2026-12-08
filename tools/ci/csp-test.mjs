@@ -15,7 +15,10 @@
  *       the site's own copy, so the page asks the site for it (a request for a mermaid file, answered by the site) and
  *       nobody else (#92)
  *   W5  the home / galaxy (/?preview#home): #galaxy has drawn something
- *   W6  an unknown path (served 404.html with status 404)
+ *   W6  an unknown path (served 404.html with status 404), at the root (no-such-page-csp-test) and below it (de/...): no policy
+ *       violation, status 404, /orbit-site/assets/fonts/fonts.css and /orbit-site/assets/notfound/sky.js answer 200 (#192, the
+ *       page names them from the root, so they load at any depth), and Space Grotesk 500, JetBrains Mono 400 and Inter 400
+ *       load from the site
  *   W7  install.html (it redirects to /#install; violations on either document count)
  *   W8  every docs page (one per source in tools/docs-sources.json, #docs/<slug>; issue #72): every picture in the
  *       page's docs body has loaded (complete, naturalWidth > 0) with no policy violation, and at least one picture
@@ -29,7 +32,17 @@
  *   F1  with assets/js/main.js answered 404, the message the page's <noscript> gives ("Orbit's site needs JavaScript
  *       to draw its sky. The install steps are on GitHub: github.com/tomlawesome/orbit") is visible, outside any
  *       <noscript>, within 5 s of the page loading, instead of a blank dark page.
- *   F0  control: a normal load does not show that message (checked 5 s after load; the door has loaded)
+ *   F0  control: a normal load does not show that message
+ *   B1  (#192) the 404 page's language switching, with scripts on, at 1440x900 and 390x844 (the page is the build's own output over
+ *       fixture catalogues holding German, Japanese and Arabic, served at the missing address): with no fragment only the English
+ *       heading is visible and "English" is lit; at #de, #ja, #ar only that heading is visible and that name is lit (and the Arabic
+ *       section computes right-to-left); #en shows English; clicking a name does not reload the page; no sideways scroll
+ *   B2  (#192) scripts on: within 5 s `.infall` has class `live` and all six canvases have a non-zero width
+ *   B3  (#192) scripts off (the browser's JavaScript disabled): the same heading, link and switching work, `.infall` is not live,
+ *       and no canvas is painted
+ *   B4  (#192) reduced motion: once the page has loaded, no canvas is painted, `.infall` is not live and `.debris` is not displayed.
+ *       sky.js is deferred and paints its first canvas as it runs, before `load`, so there is nothing to wait for. Control: sky.js
+ *       answered 200 and the page threw no error
  *   S1  (#92) each page's policy lists 'self' and nothing else as a source for scripts (plus the hashes of its own
  *       inline scripts), styles ('unsafe-inline' may stay for styles) and fonts: no outside host, no scheme-only
  *       source such as https:, no wildcard
@@ -38,11 +51,11 @@
  *       @import. Control: index.html still carries <a href> links to other sites, which stay allowed (a link passes,
  *       a load fails). Scripts that build addresses at run time are judged by N1
  *   N1  (#92) with the pages opened in a real browser, not one request leaves the site: the landing, install section,
- *       the docs page with the diagram (drawn), the home / galaxy, the 404 page and install.html. A request to any
+ *       the docs page with the diagram (drawn), the home / galaxy, the 404 page (at both depths) and install.html. A request to any
  *       other host fails the case and is named, whether it would have been answered or not (this host may have no
  *       network, so a request is judged when it is made)
  *   N2  (#92) the fonts the pages use are the site's own: on index.html each of Space Grotesk 500 and 600, Inter 400,
- *       500 and 600, JetBrains Mono 400 and 500, and on 404.html Space Grotesk 600 and JetBrains Mono 400, can be
+ *       500 and 600, JetBrains Mono 400 and 500, and on 404.html (at both depths) Space Grotesk 500, JetBrains Mono 400 and Inter 400, can be
  *       loaded from an @font-face (document.fonts.load finds the face and it reaches "loaded"), and every font file
  *       the browser fetched came from the site
  *
@@ -121,7 +134,7 @@ const INIT = () => {
 /* a fresh context and page; returns what a step needs */
 const open = async (extra = {}) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...extra });
-  const violations = [], consoleCsp = [], errors = [], outside = [], fontFiles = [], scripts = [];
+  const violations = [], consoleCsp = [], errors = [], outside = [], fontFiles = [], scripts = [], responses = [];
   ctx.on("request", (r) => {
     let u; try { u = new URL(r.url()); } catch { return; }
     if (!/^https?:$/.test(u.protocol)) return;
@@ -129,12 +142,13 @@ const open = async (extra = {}) => {
     if (r.resourceType() === "script") scripts.push(u.href);
     if (u.origin !== new URL(SITE).origin) outside.push(`${r.resourceType()} ${u.href.slice(0, 120)}`);
   });
+  ctx.on("response", (r) => { try { responses.push({ path: new URL(r.url()).pathname, status: r.status() }); } catch { /* not an address */ } });
   await ctx.exposeBinding("__cspReport", (_src, v) => { violations.push(v); });
   await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
   page.on("console", (m) => { if (/content[- ]security[- ]policy|refused to (load|execute|apply|connect|frame)/i.test(m.text())) consoleCsp.push(m.text().slice(0, 200)); });
   page.on("pageerror", (e) => errors.push(e.message));
-  return { ctx, page, violations, consoleCsp, errors, outside, fontFiles, scripts };
+  return { ctx, page, violations, consoleCsp, errors, outside, fontFiles, scripts, responses };
 };
 
 const say = (o) => [
@@ -149,7 +163,7 @@ const walk = async (id, name, url, settle) => {
   const o = await open();
   try {
     await judge(id, name, async (want) => {
-      await o.page.goto(SITE + url, { waitUntil: "load" });
+      o.nav = await o.page.goto(SITE + url, { waitUntil: "load" });
       await settle(o.page, want, o);
       await sleep(2500);
       const lines = say(o);
@@ -158,6 +172,9 @@ const walk = async (id, name, url, settle) => {
   } finally { await o.ctx.close(); }
 };
 
+/* the 404 page is served at any depth (#192): the root, and below it */
+const NOT_FOUND = ["no-such-page-csp-test", "de/no-such-page-csp-test"];
+const NF_FACES = [["Space Grotesk", 500], ["JetBrains Mono", 400], ["Inter", 400]];
 const walkAll = async () => {
   await walk("W1", "the landing: no policy violation", "", async () => {});
   await walk("W2", "the landing past maintenance (?preview): no policy violation", "?preview", async () => {});
@@ -177,7 +194,22 @@ const walkAll = async () => {
   await walk("W5", "the home / galaxy: no policy violation", "?preview#home", async (page) => {
     await until(() => page.evaluate(() => (document.querySelector("#galaxy")?.childElementCount || 0) > 0), (v) => v, 30000, 250);
   });
-  await walk("W6", "an unknown path (404.html): no policy violation", "no-such-page-csp-test", async () => {});
+  for (const url of NOT_FOUND) {
+    await walk("W6", `an unknown path (${url}): 404.html, no policy violation, its stylesheet, script and fonts from the site`, url, async (page, want, o) => {
+      want(o.nav && o.nav.status() === 404, `status ${o.nav && o.nav.status()}, want 404`);
+      for (const p of ["/orbit-site/assets/fonts/fonts.css", "/orbit-site/assets/notfound/sky.js"]) {
+        const got = o.responses.filter((r) => r.path === p);
+        want(got.length > 0 && got.every((r) => r.status === 200), `${p} answered ${got.length ? got.map((r) => r.status).join(",") : "never (not asked for)"}, want 200`);
+      }
+      const faces = await page.evaluate(async (list) => {
+        const out = [];
+        for (const [family, weight] of list) { let s; try { s = (await document.fonts.load(`${weight} 16px "${family}"`)).map((f) => f.status); } catch (e) { s = [`error: ${e.message}`]; } out.push({ family, weight, s }); }
+        return out;
+      }, NF_FACES);
+      for (const g of faces) want(g.s.length > 0 && g.s.every((x) => x === "loaded"), `${g.family} ${g.weight}: ${g.s.length ? g.s.join(", ") : "no @font-face serves it"}`);
+      want(o.fontFiles.every((u) => new URL(u).origin === new URL(SITE).origin), "a font file came from outside the site");
+    });
+  }
   await walk("W7", "install.html: no policy violation", "install.html", async (page) => { await sleep(3000); });
   await docsPictures();
 };
@@ -318,6 +350,7 @@ const noOutsideRequests = async () => {
       await until(() => page.evaluate(() => (document.querySelector("#galaxy")?.childElementCount || 0) > 0), (v) => v, 30000, 250);
     }],
     ["the 404 page", "no-such-page-csp-test", async () => {}],
+    ["the 404 page below the root", "de/no-such-page-csp-test", async () => {}],
     ["install.html", "install.html", async () => { await sleep(1500); }],
   ];
   await judge("N1", "not one request from any page leaves the site", async (want) => {
@@ -337,7 +370,8 @@ const noOutsideRequests = async () => {
 /* N2: the fonts are the site's own */
 const FONTS = [
   ["index.html", "?preview", [["Space Grotesk", 500], ["Space Grotesk", 600], ["Inter", 400], ["Inter", 500], ["Inter", 600], ["JetBrains Mono", 400], ["JetBrains Mono", 500]]],
-  ["404.html", "no-such-page-csp-test", [["Space Grotesk", 600], ["JetBrains Mono", 400]]],
+  ["404.html", "no-such-page-csp-test", NF_FACES],
+  ["404.html below the root", "de/no-such-page-csp-test", NF_FACES],
 ];
 const fontsAreOurs = async () => {
   if (!wanted("N2")) return;
@@ -370,6 +404,135 @@ const fontsAreOurs = async () => {
       } finally { await o.ctx.close(); }
     }
   });
+};
+
+/* ---- #192: the 404 page, switched and drawn. The page is what the build writes over fixture catalogues that hold the
+   page's words in German, Japanese and Arabic (the real catalogues hold them only after the first nightly), served for
+   the missing address with the status 404; its stylesheet and script are the site's own. Nothing here depends on how
+   fast anything is drawn: classes, computed styles and counts, and the one 5 s wait for `.infall.live`. */
+const NF_URL = "no-such-page-csp-test";
+let nfBody = null;
+const nfPage = async () => {
+  if (nfBody) return nfBody;
+  const { notfoundRoot, SETS } = await import("./notfound-fixture.mjs");
+  const f = notfoundRoot({ de: SETS.de, ja: SETS.ja, ar: SETS.ar });
+  try { nfBody = f.read("404.html"); } finally { f.cleanup(); }
+  if (!nfBody) throw new Error("the fixture build wrote no 404.html");
+  return nfBody;
+};
+const nfServe = async (page) => {
+  const body = await nfPage();
+  await page.route((u) => new URL(u).pathname.endsWith("/" + NF_URL), (route) => route.fulfill({ status: 404, contentType: "text/html; charset=utf-8", body }));
+};
+/* the headings a visitor can see (by section id; the English one is "en"), the one name that is lit (the row's entry that
+   differs from all the others; null when none or several do), and whether the page scrolls sideways */
+const nfState = (page) => page.evaluate(() => {
+  const shown = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0) return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const visible = [...document.querySelectorAll("section")].filter((s) => s.querySelector("h1") && shown(s.querySelector("h1"))).map((s) => s.id || "en");
+  const names = [...document.querySelectorAll('a[href^="#"]')].map((a) => { const c = getComputedStyle(a); return { code: a.getAttribute("href").slice(1), sig: [c.color, c.opacity, c.fontWeight, c.textDecorationLine, c.backgroundColor, c.borderBottomColor, c.borderBottomWidth, c.textShadow, c.boxShadow].join("|") }; });
+  const count = {};
+  for (const n of names) count[n.sig] = (count[n.sig] || 0) + 1;
+  const odd = names.filter((n) => count[n.sig] === 1);
+  const dir = (id) => { const e = document.getElementById(id); return e ? getComputedStyle(e).direction : null; };
+  return { visible, names: names.map((n) => n.code), lit: odd.length === 1 && names.length > 1 ? odd[0].code : null, ar: dir("ar"), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+});
+const nfSettle = async (page, hash) => {
+  const want = hash.replace(/^#/, "") || "en";
+  return until(() => nfState(page), (s) => s.visible.length === 1 && s.visible[0] === want && s.lit === want, 3000, 50);
+};
+
+const nfSwitching = async () => {
+  if (!wanted("B1")) return;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const o = await open({ viewport: { width: w, height: h } });
+    try {
+      await judge("B1", `404 page at ${w}x${h}: switching, lit name, right-to-left Arabic, no reload, no sideways scroll`, async (want) => {
+        await nfServe(o.page);
+        const res = await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+        want(res.status() === 404, `status ${res.status()}, want 404`);
+        let s = await nfSettle(o.page, "");
+        want(s.visible.join() === "en" && s.lit === "en", `no fragment: visible ${JSON.stringify(s.visible)}, lit ${s.lit}; want only the English heading, English lit`);
+        want(s.names.join() === "en,de,ja,ar", `the row reads ${JSON.stringify(s.names)}, want en, de, ja, ar`);
+        want(s.wide <= 0, `no fragment: the page scrolls sideways by ${s.wide}px`);
+        await o.page.evaluate(() => { window.__noReload = 1; });
+        for (const code of ["de", "ja", "ar", "en"]) {
+          await o.page.locator(`a[href="#${code}"]`).first().click({ timeout: 3000 });
+          s = await nfSettle(o.page, code);
+          want(s.visible.join() === code && s.lit === code, `clicking ${code}: visible ${JSON.stringify(s.visible)}, lit ${s.lit}`);
+          want((await o.page.evaluate(() => window.__noReload)) === 1, `clicking ${code} reloaded the page`);
+          want(new URL(o.page.url()).hash === `#${code}`, `clicking ${code}: the address is ${o.page.url()}`);
+          want(s.wide <= 0, `at #${code} the page scrolls sideways by ${s.wide}px`);
+          if (code === "ar") want(s.ar === "rtl", `the Arabic section computes ${s.ar}, want rtl`);
+        }
+        for (const code of ["de", "ja", "ar", "en"]) {
+          await o.page.goto(`${SITE}${NF_URL}#${code}`, { waitUntil: "load" });
+          s = await nfSettle(o.page, code);
+          want(s.visible.join() === code && s.lit === code, `opened at #${code}: visible ${JSON.stringify(s.visible)}, lit ${s.lit}`);
+          want(s.wide <= 0, `opened at #${code} the page scrolls sideways by ${s.wide}px`);
+          if (code === "ar") want(s.ar === "rtl", `opened at #ar the Arabic section computes ${s.ar}, want rtl`);
+        }
+      });
+    } finally { await o.ctx.close(); }
+  }
+};
+
+const nfDrawn = () => document.querySelector(".infall")?.classList.contains("live");
+const nfPainted = () => [...document.querySelectorAll("canvas")].filter((c) => { const x = c.getContext("2d"); if (!x) return true; return x.getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0); }).length;
+const nfLive = async () => {
+  if (wanted("B2")) {
+    const o = await open();
+    try {
+      await judge("B2", "404 page, scripts on: `.infall` has class live within 5 s and all six canvases have a width", async (want) => {
+        await nfServe(o.page);
+        await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+        const live = await until(() => o.page.evaluate(nfDrawn), (v) => v, 5000, 100);
+        want(live, "`.infall` did not get the class live within 5 s");
+        const c = await o.page.evaluate(() => [...document.querySelectorAll("canvas")].map((e) => [e.width, e.getBoundingClientRect().width]));
+        want(c.length === 6 && c.every(([a, b]) => a > 0 && b > 0), `${c.length} canvas(es), widths ${JSON.stringify(c)}; want six, each wider than 0`);
+        const painted = await o.page.evaluate(() => [...document.querySelectorAll("canvas")].filter((e) => { const x = e.getContext("2d"); return x && x.getImageData(0, 0, e.width, e.height).data.some((v) => v !== 0); }).length);
+        want(painted > 0, "no canvas has a painted pixel");
+      });
+    } finally { await o.ctx.close(); }
+  }
+  if (wanted("B3")) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false });
+    try {
+      await judge("B3", "404 page, scripts off: the heading, link and switching work, `.infall` is not live, no canvas is painted", async (want) => {
+        const page = await ctx.newPage();
+        await nfServe(page);
+        await page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+        let s = await nfSettle(page, "");
+        want(s.visible.join() === "en" && s.lit === "en", `no fragment: visible ${JSON.stringify(s.visible)}, lit ${s.lit}`);
+        want(await page.locator('a[href="https://tomlawesome.github.io/orbit-site/"]').first().isVisible(), "the English link is not visible");
+        for (const code of ["de", "ja", "ar", "en"]) {
+          await page.locator(`a[href="#${code}"]`).first().click({ timeout: 3000 });
+          s = await nfSettle(page, code);
+          want(s.visible.join() === code && s.lit === code, `clicking ${code}: visible ${JSON.stringify(s.visible)}, lit ${s.lit}`);
+        }
+        const painted = await page.evaluate(nfPainted);
+        want(painted === 0, `${painted} canvas(es) painted with scripts off`);
+        want(!(await page.evaluate(nfDrawn)), "`.infall` has class live with scripts off");
+      });
+    } finally { await ctx.close(); }
+  }
+  if (wanted("B4")) {
+    const o = await open({ reducedMotion: "reduce" });
+    try {
+      await judge("B4", "404 page, reduced motion: no canvas is painted, `.infall` is not live and `.debris` is not displayed", async (want) => {
+        await nfServe(o.page);
+        await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+        const sky = o.responses.filter((r) => r.path === "/orbit-site/assets/notfound/sky.js").map((r) => r.status);
+        want(sky.join() === "200", `control: sky.js answered ${sky.join() || "never (not asked for)"}, want 200 once`);
+        want(!o.errors.length, `control: the page threw an error, so sky.js may not have run: ${o.errors[0]}`);
+        const painted = await o.page.evaluate(nfPainted);
+        want(painted === 0, `${painted} canvas(es) painted under reduced motion`);
+        want(!(await o.page.evaluate(nfDrawn)), "`.infall` has class live under reduced motion");
+        const d = await o.page.evaluate(() => [...document.querySelectorAll(".debris")].map((e) => getComputedStyle(e).display));
+        want(d.length > 0, "control: the page has no .debris, so its hiding cannot be judged");
+        want(d.every((x) => x === "none"), `.debris computes display ${JSON.stringify(d)}, want none`);
+      });
+    } finally { await o.ctx.close(); }
+  }
 };
 
 const p0 = async () => {
@@ -458,6 +621,8 @@ try {
   await walkAll();
   await noOutsideRequests();
   await fontsAreOurs();
+  await nfSwitching();
+  await nfLive();
   await p0();
   await fallback();
 } catch (e) {

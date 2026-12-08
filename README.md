@@ -40,7 +40,8 @@ Words used in the table:
 | --- | --- |
 | `index.html` | The sunrise (the hub: three more planets on their own orbits round the ring, each a section), the sky, the dusk, the three landings, and the flight's chrome |
 | `install.html` | Arrives at `./#install` |
-| `404.html` | Not found |
+| `404.html` | Not found: the black hole, in English with a row of the built languages (#192); `tools/pages.mjs` writes its language parts |
+| `assets/notfound/` | The 404's `sky.js` (the falling stars) and `words.json`, its words in each built language, written by `tools/pages.mjs` and copied by the Orbit app (ai/orbit#2048) |
 | `assets/door/` | The shared door (ADR-0001): the Earth door, the flight, their engine, timeline, stylesheet, markup and imagery, in one self-contained folder Orbit pulls in unchanged. `assets/door/README.md` is its interface. Also licensed AGPL-3.0 (`LICENSE`, section 3) |
 | `assets/site.css` | The site's own styles: the five theme packs (orbit `web/src/lib/packs.css`) and the rules that spend them, from `flight.css`, `home.css` and `design/v19/home.html` |
 | `assets/fonts/` | The three typefaces, served from the site (#92): Space Grotesk, Inter and JetBrains Mono, each its foundry's latest release trimmed by `tools/fonts.mjs` to one small variable woff2 (latin, the weights the pages use); `fonts.css` holds their `@font-face` rules, each naming its source release (`index.html` and `404.html` link it), and `OFL-*.txt` each family's licence. `jetbrains-mono-latin.woff2` is also the file the door's worker writes with (ADR-0004 6a, `settings.fonts`) |
@@ -113,7 +114,8 @@ storage and nowhere else; *reset the site* in the account card clears it.
 The walk is optional, and puts the sky back as it found it when it ends.
 
 Default pack: after dark. Links are relative; the `og:image` tags and the
-404's link are the only absolute URLs.
+404's links are the only absolute URLs, and the 404 loads its files from
+`/orbit-site/`, since Pages serves it at every depth.
 
 ## Approved third-party content
 

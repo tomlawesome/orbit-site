@@ -28,7 +28,7 @@ Standard patterns used, each named where it applies:
 | Pipeline | Lint | Browser tests | Coverage ratchet |
 | --- | --- | --- | --- |
 | Merge request into `dev` (or a branch) | the `lint` job, whole (about 3 min) | the tests the map links to the changed paths; nothing for a docs-only change | report; gates only what was measured in full (section 6) |
-| Push to `dev` after a merge | none: since ai/agent-infra#113 a push to `dev` starts no pipeline, the merge request's green pipeline being the one run (corrected, #138; supersedes answer 17a for `dev`) | none | none |
+| Push to `dev` after a merge | the fast checks only, `scan:gitleaks` and `private-details`, through the shared dev-landing snippet (ai/agent-infra#113, owner answer 53a, 2026-12-01): the merge request's pipeline stays the one full run, and this push is the only pipeline that sees the merge commit GitLab writes. Both scans carry a 5-minute timeout, which the lint checks. `lint` and every other job a push could start take the snippet's `job_rule` (corrected: from #138 until answer 53a this row said a push to `dev` starts no pipeline, following the first wording of #113, which the owner amended the same day; supersedes answer 17a for `dev`) | none | none |
 | Merge request into `batch-a` or `batch-b` (ai/agent-infra#114) | static checks only (section 3, "Batch and catch-up merge requests") | none: the batch's merge request into `dev` runs them once for the batch | none |
 | Catch-up merge request (`chore/catchup-*` into `batch-a` or `batch-b`) | `catchup-check`, `lint`, `scan:gitleaks` and `private-details` only | none | none |
 | Promotion: merge request `dev` -> `main` | whole | everything, both browsers | gates, as today |
@@ -169,11 +169,11 @@ report-only and Firefox's gate; with the browsers side by side the default is bo
 
 **Lint guards kept.** `publish_docs` is untouched (its one script line, variables, `needs` with `artifacts: false`,
 environment, no `parallel`, no rule variables); only `publish_docs` and `publish_translations` name `docs-import`, and only `translate_docs` names `translate`; none but `renovate` names
-`renovate`; `NODE_IMAGE` once in the global variables; no `include` but a list of one to three entries of project `ai/agent-infra`, each with exactly `project`, `file` and `ref`, the ref a full lowercase commit sha (owner, 2026-11-01, answer 21a, #110: a tag can be moved, a commit cannot, and any other include would let a job escape the lint), each file at most once: the shared personal-details template (`scripts/private-details/ci-template.yml`), always, and beside it the catch-up and batch-intake snippets (`scripts/catchup-check/ci-template.yml`, `scripts/batch-intake/ci-template.yml`; ai/agent-infra#114); `lint`, `scan:gitleaks` and `private-details` take neither snippet's `job_rule`, by any route (their own rules, `extends`, a `!reference` or a YAML alias); no `trigger`. `parallel:` is on the live jobs only, which hold no
+`renovate`; `NODE_IMAGE` once in the global variables; no `include` but a list of one to four entries of project `ai/agent-infra`, each with exactly `project`, `file` and `ref`, the ref a full lowercase commit sha (owner, 2026-11-01, answer 21a, #110: a tag can be moved, a commit cannot, and any other include would let a job escape the lint), each file at most once: the shared personal-details template (`scripts/private-details/ci-template.yml`), always, and beside it the catch-up and batch-intake snippets (`scripts/catchup-check/ci-template.yml`, `scripts/batch-intake/ci-template.yml`; ai/agent-infra#114) and the dev-landing snippet (`scripts/dev-landing/ci-template.yml`, at the commit `dev-landing/v1` names; ai/agent-infra#113, answer 53a), whose `.dev-landing` `workflow_rules` and `job_rule` are the only keys of it resolved; `lint`, `scan:gitleaks` and `private-details` take neither the catch-up nor the batch-intake `job_rule`, and `scan:gitleaks` and `private-details` not the dev-landing one, by any route (their own rules, `extends`, a `!reference` or a YAML alias); no `trigger`. `parallel:` is on the live jobs only, which hold no
 token. (Corrected, #138: this paragraph used to say the lint keeps the workflow rules in order, the docs-import and
 bot rules before the general ones; no such check is left, and the workflow has no rule for the docs-import branch or the bot. It also
-said push pipelines on `dev` are still created; since ai/agent-infra#113 a push to `dev` starts none, and only
-`main` and `hotfix/*` pushes start one.) (Corrected 2026-11-25, #159 ALL-F5: this paragraph used to say only `publish_docs` names `docs-import` and no other job does; `publish_translations` names it too, and `translate_docs` is alone in `translate`.)
+said push pipelines on `dev` are still created; since ai/agent-infra#113 a push to `dev` starts only the fast checks
+(answer 53a, 2026-12-01; until then it started none), and otherwise only `main` and `hotfix/*` pushes start one.) (Corrected 2026-11-25, #159 ALL-F5: this paragraph used to say only `publish_docs` names `docs-import` and no other job does; `publish_translations` names it too, and `translate_docs` is alone in `translate`.)
 
 **Batch and catch-up merge requests** (ai/agent-infra#114, decision 60a; recorded here by #138). Two shared
 snippets of ai/agent-infra, included at a pinned commit, each set a variable from the first workflow rules and give a
@@ -189,7 +189,7 @@ request. The first workflow rule that matches wins, so a merge request is one ki
   `catchup-check` job (dev's tip is an ancestor of the head), and `lint`, `scan:gitleaks` and `private-details`,
   because it merges onto a branch mirrored to GitHub. Every other job takes the catch-up `job_rule`.
 - Schedules, pushes and merge requests into `dev` or `main` set neither variable, so the snippets change nothing
-  there.
+  there. (The dev-landing snippet, ai/agent-infra#113, sets its own `DEV_LANDING` on a push to `dev` only; section 1.)
 
 **On a merge request with `LIVE_ALL` or a door change, and on promotion**, a pipeline is 2 + 3 + 3 = 8 jobs at once.
 The `light` lane's concurrency decides whether shards queue; the estimates below assume they do not. If the lane
@@ -409,9 +409,11 @@ for `page`; the `page` group is where the map's granularity is a dial the owner 
   and real time so the field can be refreshed from a log.
 - **Runner concurrency**: eight jobs at once on promotion; a lane that holds fewer queues them.
 - **Merge results are not tested on CE**: a merge request's tests run on its source head, not the merged tree.
-  Today's gate has the same gap. Since ai/agent-infra#113 a push to `dev` starts no pipeline, so the merge request's
-  own pipeline, on its source head, is the one run, and no pipeline sees the merged tree before promotion runs
-  everything (corrected, #138: this said the push pipeline on `dev`, question 17, saw it).
+  Today's gate has the same gap. Since ai/agent-infra#113 the push to `dev` runs the fast checks only (answer 53a),
+  so the merge request's own pipeline, on its source head, is the one full run, and no test sees the merged tree
+  before promotion runs everything; the landing push's secret and personal-details scans do see its merge commit
+  (corrected, #138: this said the push pipeline on `dev`, question 17, saw it; corrected for answer 53a, which
+  replaced "starts no pipeline").
 - **The map's own change runs everything**, so a one-line map edit costs a full run: that is the fail-safe working,
   not a fault.
 

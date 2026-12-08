@@ -352,7 +352,7 @@ nothing is made and it resolves `{ ok: false }` without a console line, and `lev
 in a worker, below.
 `FIT_MS` (30): the most a frame of the flight's world may take on the fitness test, run on the flight's first
 proving `warm()`: two frames warmed, then whole frames timed one at a time and judged on their median, stopped once
-most of 5 agree (`frameCost(gl, draw)` (not exported: in `fitness.js`, imported directly by tests) is the same judgement taken back to
+most of 5 agree (`frameCost(gl, draw)` (not exported from `index.js`; `fitness.js` exports it, and tests import it from there) is the same judgement taken back to
 back). Each timed frame is taken only while the GPU is quiet (below), else thrown away. The console says the verdict:
 `flight world: on (frame N ms)`, or `off: frame N ms`; and before it one line of how the frames went: `flight world: N
 frames timed (…), K thrown away`, with `not quiet in time` where the wait ran out.

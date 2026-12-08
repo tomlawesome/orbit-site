@@ -244,6 +244,14 @@ export const T = {
   },
   done() { process.exit(T.failed ? 1 : 0); },
 };
+/* a test taken out of the gate under an issue (the flake rule): runs fn like T.attempt, but a failed check or a throw inside it
+   prints a QUARANTINED FAIL line and does not set T.failed. Passing checks print ok as usual; checks outside are unchanged.
+   tools/ci/flake-gate.sh finds the calls by the call written as a line of its own (see its header) */
+export async function quarantined(issue, name, fn) {
+  const real = T.check;
+  T.check = (n, ok, detail) => { if (ok) return real.call(T, n, ok, detail); console.log(`QUARANTINED FAIL ${n} (${issue}, not gating): ${detail}`); };
+  try { await fn(); } catch (e) { T.check(name, false, String(e && e.message || e)); } finally { T.check = real; }
+}
 /* the ids sent in the batches, split into the docs items and the catalogue chunks */
 export const idsOf = (fake) => fake.sent.map((q) => q.customId);
 export const docsIds = (fake) => idsOf(fake).filter((i) => i.startsWith("docs/")).sort();

@@ -20,7 +20,7 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## journey L6 #116, Chromium: "the docs' Back is closed until the flight is ready, then opens" (preview): the descent never shows the dawn
 
 - 2026-11-05 · 0ad4298 · journey.mjs, Chromium, agent host (load average about 70), 5th of 5 runs, the same run as L1, L2 · body classes seen: instrument, arrived, ready-flight, holding, withdrawing, dispersing, showwarp, at-door, lit; passed in runs 1-4 on the same code, and in 5 of 5 at 4x CPU throttling straight after
-- 2026-11-24 · 3ecf0a1 · live:chromium 2/3, CI job 64233, MR !178 · failed once; the change touched only the names lint and its tests
+- 2026-11-24 · 3ecf0a1 · journey.mjs L6, second sighting, live:chromium 2/3, CI job 64233, MR !178 · failed once; the change touched only the names lint and its tests
 
 ## draw-live P2a, Firefox: "the real worker loads with no CSP violation, the flight is drawn in it and lands"
 
@@ -47,23 +47,22 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 
 ## draw-pixels P1b, Chromium: "demoFlight with two named households at 1500: pixel for pixel"
 
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job as freeze 5's sighting of that date; passed when re-run on the same code
+- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
 
-## site-browser B1, Firefox: "a burst of 20 resizes draws the galaxy once"
+## site-browser B1 [#191](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/191), Firefox and Chromium: "a burst of 20 resizes draws the galaxy once"
 
 - 2026-11-21 · d4f224fe · !160 pipeline 5121 live:firefox 1/2 job 61241 · failed; passed when re-run on the same code
 - 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 1/2 job 63591 · failed; passed when re-run on the same code (job 63617)
-
-## asdawn, Firefox: "1280x800, asDawn, reduced motion: … the planet (10)"
-
-- 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 2/2 job 63592 · "10. under showdusk alone the planet is opacity 0" read 0.232 under reduced motion; passed when re-run on the same code (job 63616)
-- 2026-12-01 · 1037b1fa · local `sh tools/ci/journey-local.sh --browser firefox asdawn` while other browser tests ran on the host · the same check read 0.927586; passed when re-run on the same code
+- 2026-12-02 · translate-20261202-0350 · !211 pipeline 6232 live:chromium 3/3 job 75353 · failed once (not gating in Chromium); the change was translations only
 
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
 - 2026-11-25 · 0e80520f · local `sh tools/ci/node-tests.sh` on a loaded host (load about 49) · flight-2 done 894 ms after the held chore, the others within 136 ms; passed when re-run on the same code
 
-## translate-flow T49c: "the message says the retry batch was not sent and nothing was spent"
+## scan:trivy: the vulnerability database download times out (host)
 
-- 2026-11-29 · f8bf7807 · !199 pipeline 5902 lint job 71783 · round 1 had not ended within its 1.2 s deadline, so the run stopped with the plain time-out message instead; passed when re-run on the same code (job 71857)
-- 2026-11-29 · 48e1cd92 · local node-tests.sh on a loaded host · the same cap message cut short; passed when the file was re-run alone on the same code
+- 2026-12-07 · 79fd2f2b · !218 pipeline 6747 scan:trivy job 80942 · the download from mirror.gcr.io timed out after 5 minutes, before anything was scanned; passed when re-run on the same code (job 80969)
+
+## Runner too slow preparing a container: the 5-minute scans time out (host)
+
+- 2026-12-08 · 42760909 · !222 pipeline 6782, scan:gitleaks (job 81130) and private-details (job 81128) · both reached their 5-minute limit while the runner was preparing the container, before scanning; passed when re-run on the same code (jobs 81167, 81168)
