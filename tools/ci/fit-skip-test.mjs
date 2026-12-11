@@ -14,6 +14,13 @@
  *   control   flags { gpu: "force" }                 slow frames: the world is let go, "off: frame N ms"
  *   skip      flags { gpu: "force", fit: "skip" }    slow frames: not let go, "on (fitness skipped)", no "off"
  *   no force  flags { fit: "skip" }, software GL     still refused: "off: software renderer"
+ *
+ * The drawing size does not follow machine speed under fit "skip" (#196). A flight is flown on the same stub with the
+ * chores' queue watched (choresNow, from assets/door/chores.js) and every width the drawing canvas is given recorded:
+ *
+ *   sizeskip     skip, slow frames (50 ms a draw)    no chore tagged "measure" is ever queued; the canvas is
+ *                                                    round(W x 0.4) wide at the start and after 40 or more slow frames
+ *   sizecontrol  no skip, fast frames                a chore tagged "measure" is queued (the control)
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -23,7 +30,10 @@ const CASES = {
   control: { gpu: "force" },
   skip: { gpu: "force", fit: "skip" },
   noforce: { fit: "skip" },
+  sizeskip: { gpu: "force", fit: "skip" },
+  sizecontrol: { gpu: "force" },
 };
+const FLIGHT = new Set(["sizeskip", "sizecontrol"]);
 
 if (process.argv[2] === "--child") {
   const name = process.argv[3];
@@ -36,7 +46,7 @@ if (process.argv[2] === "--child") {
     set: () => true,
     apply: () => any(),
   });
-  const slow = () => { skew += 50; };
+  const slow = () => { if (name !== "sizecontrol") skew += 50; };
   const glBase = {
     RGBA: 1, UNSIGNED_BYTE: 2, RENDERER: 0x1f01,
     isContextLost: () => false,
@@ -59,9 +69,12 @@ if (process.argv[2] === "--child") {
   };
   const gl = new Proxy(glBase, { get: (t, k) => (k in t ? t[k] : typeof k === "string" && /^[A-Z0-9_]+$/.test(k) ? 1 : () => any()) });
   let sharedCanvas = null;
+  const widths = [];                              /* every width the drawing canvas was given, in order */
   const mkCanvas = () => {
+    let w = 300;
     const c = {
-      width: 300, height: 150, style: {}, id: "", setAttribute() {}, remove() {},
+      get width() { return w; }, set width(v) { w = v; if (c === sharedCanvas) widths.push(v); },
+      height: 150, style: {}, id: "", setAttribute() {}, remove() {},
       addEventListener() {}, removeEventListener() {},
       getContext(kind) { if (kind === "webgl2") { sharedCanvas ||= c; return c === sharedCanvas ? gl : any(); } return any(); },
     };
@@ -100,6 +113,31 @@ if (process.argv[2] === "--child") {
     const d = door.createDoor({ typingWait: 0, flags });
     const j = d.journey({ canvas: hostCanvas(), name: any(), dawnGlyph: () => null, duskGlyph: () => null, on: {} });
     door.openChores();
+    if (FLIGHT.has(name)) {
+      const { choresNow } = await import("../../assets/door/chores.js");
+      const queued = new Set(), tags = new Set();
+      const look = () => { for (const t of choresNow().queued) { tags.add(String(t)); for (const x of String(t).split("+")) queued.add(x); } };
+      const timer = setInterval(look, 1);
+      let frames = 0;
+      const raf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = (f) => raf((t) => { frames++; look(); f(t); });
+      look();
+      out.warmed = await Promise.race([j.warm().then(() => true, (e) => `rejected: ${e && e.message}`), sleep(20000).then(() => "timeout")]);
+      await Promise.race([door.quiet(), sleep(6000)]);
+      look();
+      const start = widths.slice();
+      frames = 0;
+      j.fly(door.UP, { on: {} });
+      for (let i = 0; i < 400 && frames < 60; i++) await sleep(25);
+      await sleep(2500);                         /* the 1 s the resize would be scheduled for, and more */
+      look();
+      clearInterval(timer);
+      out.queuedTags = [...queued]; out.widths = widths.slice(); out.frames = frames; out.skewed = skew;
+      out.W = globalThis.innerWidth * Math.min(globalThis.devicePixelRatio || 1, 2);
+      out.start = start;
+      process.stdout.write("RESULT " + JSON.stringify(out) + "\n");
+      process.exit(0);
+    }
     out.warmed = await Promise.race([j.warm().then(() => true, (e) => `rejected: ${e && e.message}`), sleep(20000).then(() => "timeout")]);
     await Promise.race([door.quiet(), sleep(6000)]);
     await sleep(300);
@@ -137,5 +175,20 @@ check("skip: the world is not let go for a slow frame", !skip.error && !has(skip
 const noforce = run("noforce");
 check("fit skip without force on a software renderer: still refused",
   !noforce.error && has(noforce, /flight world: off: software renderer/) && !has(noforce, /flight world: on/), said(noforce));
+
+/* #196: the drawing size does not follow machine speed under fit "skip" */
+const want = (r) => Math.round(r.W * 0.4);
+const sizes = (r) => `W ${r.W}, want ${want(r)}, widths at the start ${JSON.stringify(r.start)}, after the flight ${JSON.stringify(r.widths)}, ${r.frames} frames, clock moved ${r.skewed} ms, chores seen ${JSON.stringify(r.queuedTags)}`;
+const sizeskip = run("sizeskip");
+check("size skip (fit skip, slow frames): no chore tagged \"measure\" is ever queued",
+  !sizeskip.error && sizeskip.warmed === true && (sizeskip.queuedTags || []).length > 0 && !sizeskip.queuedTags.includes("measure"), sizes(sizeskip));
+check("size skip: the drawing canvas is round(W x 0.4) wide at the start",
+  !sizeskip.error && (sizeskip.start || []).length > 0 && sizeskip.start.every((w) => w === want(sizeskip)), sizes(sizeskip));
+check("size skip: after 40 or more slow frames it is still round(W x 0.4) wide, never another width",
+  !sizeskip.error && sizeskip.skewed >= 40 * 50 && sizeskip.frames >= 40 && (sizeskip.widths || []).length > 0 && sizeskip.widths.every((w) => w === want(sizeskip)), sizes(sizeskip));
+
+const sizecontrol = run("sizecontrol");
+check("size control (no fit skip): a chore tagged \"measure\" is still queued",
+  !sizecontrol.error && sizecontrol.warmed === true && (sizecontrol.queuedTags || []).includes("measure"), sizes(sizecontrol));
 
 process.exit(failed ? 1 : 0);

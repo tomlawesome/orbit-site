@@ -32,11 +32,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 - 2026-10-23 · 9e6311b · pipeline 2935, lint (job 38943) and lint:test (job 38944) · both stopped `runner_interrupted` at the same second (12:37:33 UTC), mid-test; passed on retry
 - 2026-11-21 · d4f224fe · !160 pipeline 5121, lint:test job 61231 · "execution took longer than 1h0m0s" (job_execution_timeout); retried as job 61476, which passed
 
-## draw-pixels P1a, Chromium: "fly(UP) at 2600: the worker's picture is the page's, pixel for pixel"
-
-- 2026-11-08 · 00fa35be · pipeline 3802 live:chromium 3/3 job 48251 · 997,225 of 1,024,000 pixels differ between draw=page and draw=worker; P1b in the same run 0 differ; passed 3 of 3 on the same code with journey-local.sh, Chromium, agent host
-- 2026-11-10 · 14f919ea · journey-local.sh earth-look draw-pixels, Chromium, agent host (load average about 49) · this time P1b ("demoFlight with two named households at 1500"): 997,701 of 1,024,000 pixels differ between draw=page and draw=worker; P1a in the same run 0 differ; passed 2 of 2 straight after on the same code
-
 ## door-lows L1, Chromium: "a lost context gives the door its Earth and limb pictures back"
 
 - 2026-11-10 · 16b2cc87 · journey-local.sh door-lows, Chromium, agent host under heavy load · first run ran past a 190 s limit, second failed L1 ("canvas shows 0.365 of its box"), third passed on the same code; not run on the base (e97ceba2)
@@ -44,10 +39,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## journey, Firefox: console.error NS_BINDING_ABORTED from the driver's own worker script
 
 - 2026-11-21 · 407cdcab · pipeline 5074 live:firefox 1/2 job 60756 · every step passed; the run failed on `console.error: [JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/content/content/WorkerMain.js" line: 6}]`, logged by Playwright's Firefox driver rather than at a site address, with no failed site request; the same journey passed in Firefox on pipelines 5048 and 5062. Console errors now carry the step's name, so the next sighting names the step
-
-## draw-pixels P1b, Chromium: "demoFlight with two named households at 1500: pixel for pixel"
-
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
 
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
@@ -60,10 +51,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## Runner too slow preparing a container: the 5-minute scans time out (host)
 
 - 2026-12-08 · 42760909 · !222 pipeline 6782, scan:gitleaks (job 81130) and private-details (job 81128) · both reached their 5-minute limit while the runner was preparing the container, before scanning; passed when re-run on the same code (jobs 81167, 81168)
-
-## draw-pixels P1d [#196](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/196), Chromium: "descend() at 1800: pixel for pixel"
-
-- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 3/3 job 81719 · 985,917 of 1,024,000 pixels differ: the same moment, the worker's picture drawn at a lower resolution than the page's; P1d passed on the same code in job 81666 and again in job 81772
 
 ## freeze 11, Chromium: "journey.later: descend() before then drops it"
 

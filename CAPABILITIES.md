@@ -75,7 +75,7 @@ there is no probe, the level is 0 and `?level=` changes nothing. It never grants
 never runs (`capability.js` asks the GPU for nothing there), so `?level=` is ignored and the level is 0. Where the probe
 has run, it beats reduced motion, a lean frame predicted over 16 ms and page-thread compiles. At level 2 `&rich` and `&lean` still force
 the weight, at level 1 the weight is lean whatever they say.
-`?fit=skip` does not run the flight world's speed test and takes the world as fit (`flight world: on (fitness skipped)`); for CI tests on software GL, where frame times prove nothing. It grants no GPU.
+`?fit=skip` does not run the flight world's speed test and takes the world as fit (`flight world: on (fitness skipped)`), with the drawing size fixed at its floor (0.4), no measure and no resize by frame time, so a tool's pictures do not depend on the runner's speed (#196); for CI tests on software GL, where frame times prove nothing. It grants no GPU.
 While the live door is tried it is drawn only with `?door3d`: without it every level ships the still door, and the
 level line is all that changes.
 
