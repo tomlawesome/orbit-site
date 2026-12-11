@@ -442,7 +442,9 @@ try {
     const edge = ["*", "**", "?", "[", "{", "!", "*.md", "**/x.md", "**/*.md", "?b", "[ab]", "{a,b}", "{a,x.md}", "{a", "}a", "!(a)", "a/!(b)", "!(a)/b", "+(a|b)", "@(a)/c", "@(a|b)", "?(a)", "*(a)", "a{,/b}", "a{,/b}/c", "a[b]", "a\\[b]", "a\\!b", "a\\\\b", "a?b", "a(b)", "a+b", "a/**", "a/**/b", "**/a", "a/*", "a/.b/*", ".x", ".*", "a**", "a/", "a//b", "[!a]", "[^a]", "[a-c]", "[[]", "[]]", "!a", "a!b", "(a)", "a|b", "a@b/*"];
     const bad2 = differ(paths, edge);
     check(`M2 ${edge.length} awkward patterns against ${paths.length} awkward paths agree with matchesGlob`, bad2.length === 0, `${bad2.length} differ: ` + bad2.slice(0, 4).join(" | "));
-    for (const [pp, gg] of [["a", "a/**"], ["a", "*"], ["a/b", "**"], ["x.md", "**/x.md"], ["dir/x.md", "**/x.md"], ["a/c", "@(a)/c"], ["a/b", "a/!(b)"], ["a", "a{,/b}"], ["a/b", "a{,/b}"], ["a[b]", "a\\[b]"], ["a!b", "a\\!b"]]) {
+    for (const [pp, gg] of [["a", "a/**"], ["a", "*"], ["a/b", "**"], ["x.md", "**/x.md"], ["dir/x.md", "**/x.md"], ["a/c", "@(a)/c"], ["a/b", "a/!(b)"], ["a", "a{,/b}"], ["a/b", "a{,/b}"], ["a[b]", "a\\[b]"], ["a!b", "a\\!b"],
+      // a `..` after the first special character, which the path call folds too (review of #197)
+      ["a", "a/*/.."], ["b", "a*/../b"], ["b/c", "a/{..,x}/b/c"], ["", "b\\.."]]) {
       const bad3 = differ([pp], [gg]);
       check(`M3 globMatch(${JSON.stringify(pp)}, ${JSON.stringify(gg)}) agrees with matchesGlob`, bad3.length === 0, bad3[0]);
     }
