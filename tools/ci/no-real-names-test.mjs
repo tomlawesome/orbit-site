@@ -169,6 +169,34 @@ hitsAre("extra words: only the word variable set, logins and emails stay clean",
 hitsAre("extra words: several digests, comma-separated", `${W}\nzyxwordp\nunrelated\n`, ["f.txt:1", "f.txt:2"], { NO_REAL_NAMES_EXTRA_WORD_DIGESTS: `${sha("zyxwordp")},${sha(W)}` });
 hitsAre("extra words: a longer word is another word", `${W}ness\n`, []);
 
+// a banned word is reported every time it appears (#197): again later in one text, on one line, in another file of
+// the same call, and in a later, separate call of the same process
+hitsAre("extra words: the same word on lines 1 and 3 is reported on both", `${W}\nfine\n${W}\n`, ["f.txt:1", "f.txt:3"]);
+hitsAre("extra words: the same word three times on separate lines", `${W}\n${W}\n${W}\n`, ["f.txt:1", "f.txt:2", "f.txt:3"]);
+hitsAre("extra words: the same word twice on one line is one file:line", `${W} and ${W} again\n`, ["f.txt:1"]);
+{
+  const TWICE = `
+const g = await import(process.env.PROBE_URL);
+const f = (name) => [{ name, text: process.env.PROBE_WORD + "\\nfine\\n" + process.env.PROBE_WORD + "\\n" }];
+const both = g.scan([...f("a.txt"), ...f("b.txt")]);
+const first = g.scan(f("c.txt"));
+const second = g.scan(f("d.txt"));
+console.log(JSON.stringify({ both, first, second }));
+`;
+  let r;
+  try {
+    const stdout = execFileSync(process.execPath, ["--input-type=module", "-e", TWICE], {
+      env: { ...cleanEnv(), PROBE_URL: guardUrl, PROBE_WORD: W, ...extra },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    r = JSON.parse(stdout.trim().split("\n").pop());
+  } catch (e) { r = { error: String(e.stderr || e.message).split("\n").find((l) => l.trim()) || "failed" }; }
+  check("extra words: the same word in two files of one call is reported in both", !!r && same(r.both, ["a.txt:1", "a.txt:3", "b.txt:1", "b.txt:3"]), JSON.stringify(r));
+  check("extra words: a first separate call reports the word", !!r && same(r.first, ["c.txt:1", "c.txt:3"]), JSON.stringify(r));
+  check("extra words: a later separate call reports the same word again", !!r && same(r.second, ["d.txt:1", "d.txt:3"]), JSON.stringify(r));
+}
+
 // login variable
 hitsAre("extra logins: /home/<login> is reported as file:line", `fine\nunder /home/${L}/work\n`, ["f.txt:2"]);
 hitsAre("extra logins: ~<login> with a sentence-ending dot", `under ~${L}.\n`, ["f.txt:1"]);

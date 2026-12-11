@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { ROOT, MAP_PATH, loadMap, groupsOf } from "./test-select.mjs";
+import { ROOT, MAP_PATH, loadMap, groupsOf, globMatch } from "./test-select.mjs";
 
 const BROWSERS = ["firefox", "chromium"];
 const at = (p) => path.join(ROOT, p);
@@ -41,7 +41,7 @@ for (const p of tracked) {
 // 2. every pattern is live
 for (const [g, pats] of Object.entries(groups)) {
   for (const pat of pats) {
-    if (!tracked.some((p) => path.matchesGlob(p, pat))) bad(`${MAP_PATH}: group ${g}: pattern ${pat} matches no tracked file`);
+    if (!tracked.some((p) => globMatch(p, pat))) bad(`${MAP_PATH}: group ${g}: pattern ${pat} matches no tracked file`);
   }
 }
 

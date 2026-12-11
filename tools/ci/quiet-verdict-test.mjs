@@ -493,11 +493,17 @@ async function bootB(o = {}) {
     const f = g[k];
     g[k] = (...a) => { rec.events.push({ k, t: clock.now() }); return f ? f(...a) : undefined; };
   }
+  /* the warm-up draw is scissored and speed-test frames never are, so a 1x1 read with SCISSOR_TEST on is not a frame (the stub answers 1 for every constant: give this one its own value) */
+  g.SCISSOR_TEST = 0xc11;
+  let scissorOn = false;
+  const enable = g.enable, disable = g.disable;
+  g.enable = (cap, ...r) => { if (cap === g.SCISSOR_TEST) scissorOn = true; return enable ? enable(cap, ...r) : undefined; };
+  g.disable = (cap, ...r) => { if (cap === g.SCISSOR_TEST) scissorOn = false; return disable ? disable(cap, ...r) : undefined; };
   const read = g.readPixels;
   g.readPixels = (x, y, w, h, ...r) => {
     read(x, y, w, h, ...r);
     const c = rec.world;
-    if (!(w === 1 && h === 1 && c && c.width <= 0.5 * globalThis.innerWidth)) return;
+    if (scissorOn || !(w === 1 && h === 1 && c && c.width <= 0.5 * globalThis.innerWidth)) return;
     const key = `${c.width}x${c.height}`;
     if (key !== rec.epochKey) { rec.epochKey = key; rec.epochIdx = 0; rec.epochs.push({ key, t: clock.now() }); }
     const idx = rec.epochIdx++;

@@ -188,7 +188,7 @@ version (owner 1a, 2026-10-31: "play the cheap flights everywhere there is one")
 is nothing to prove and no hold; the ways in open on load, as today. The proof still runs by 6.5 and refreshes the
 memory (the visit with motion on reads it); ADR-0002 section 5's first bullet stands as filed.
 
-**6.11 The flags.** `fit: "skip"`: the verdict is `skipped`, in at the proof, never stored, the memory not read; the
+**6.11 The flags.** `fit: "skip"`: the verdict is `skipped`, in at the proof, never stored, the memory not read; the drawing size is fixed at its floor (0.4), with no measure and no resize by frame time, so a tool's pictures do not depend on the runner's speed (#196); the
 gate then opens at load plus the proof's chores, so a live test that clicks the gate waits for `#gate:not([disabled])`
 as it should already. `gpu: "force"`: the test runs (unfit on software GL, painted by 5a), memory read and written as
 unforced (6.4). `draw`, `decode`, `level`, `door3d`: untouched; the probe keeps its own store and key.
