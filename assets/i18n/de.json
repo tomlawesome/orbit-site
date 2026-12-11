@@ -336,5 +336,7 @@
   "inbox-reading-note": "Orbit liest gerade das zugehörige Dokument – die Nachricht erscheint zur Prüfung, sobald es fertig ist",
   "inbox-from": "Eine Nachricht vom {date}",
   "inbox-too-large": "zu groß · Der Anhang war größer, als Orbit speichern kann. Du kannst den Eintrag selbst anlegen und die Datei unter Documents (Dokumente) anhängen.",
-  "inbox-unreadable": "kein lesbares Dokument · Die Nachricht enthielt kein Dokument, das Orbit lesen kann (PDFs funktionieren am besten). Es wurde nichts gespeichert."
+  "inbox-unreadable": "kein lesbares Dokument · Die Nachricht enthielt kein Dokument, das Orbit lesen kann (PDFs funktionieren am besten). Es wurde nichts gespeichert.",
+  "notfound-line": "Diese Seite ist in einen Gravitationsschacht gestürzt.",
+  "notfound-link": "Kurs nach Hause setzen"
 }

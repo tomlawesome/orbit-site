@@ -336,5 +336,7 @@
   "inbox-reading-note": "Orbit est en train de lire son document — il s'affichera pour que tu le vérifies une fois terminé",
   "inbox-from": "Un message du {date}",
   "inbox-too-large": "trop volumineux · Sa pièce jointe dépassait la taille qu'Orbit peut stocker. Tu peux ajouter l'élément toi-même et joindre le fichier depuis Documents.",
-  "inbox-unreadable": "aucun document lisible · Il ne contenait aucun document qu'Orbit sache lire (les PDF marchent le mieux). Rien n'a été conservé."
+  "inbox-unreadable": "aucun document lisible · Il ne contenait aucun document qu'Orbit sache lire (les PDF marchent le mieux). Rien n'a été conservé.",
+  "notfound-line": "Cette page est tombée dans un puits gravitationnel.",
+  "notfound-link": "mets le cap sur l'accueil"
 }

@@ -108,6 +108,14 @@
     .words:has(.l:target) .others a[href="#en"]{color:var(--ink-faint)}
     .words:has(#en:target) .others a[href="#en"]{color:#e9edf8}
     /* <!-- slot:lit --> */
+    .words:has(#de:target) .others a[href="#de"]{color:#e9edf8}
+    .words:has(#fr:target) .others a[href="#fr"]{color:#e9edf8}
+    .words:has(#es:target) .others a[href="#es"]{color:#e9edf8}
+    .words:has(#pt:target) .others a[href="#pt"]{color:#e9edf8}
+    .words:has(#id:target) .others a[href="#id"]{color:#e9edf8}
+    .words:has(#zh-Hans:target) .others a[href="#zh-Hans"]{color:#e9edf8}
+    .words:has(#ja:target) .others a[href="#ja"]{color:#e9edf8}
+    .words:has(#ar:target) .others a[href="#ar"]{color:#e9edf8}
     /* <!-- /slot:lit --> */
 
     /* on a phone the well is the desk's composition drawn smaller, not cropped (the app's notfound.css):
@@ -233,8 +241,51 @@
       <p><a href="https://tomlawesome.github.io/orbit-site/"><span data-i18n="notfound-link">plot a course home</span> →</a></p>
     </section>
     <!-- slot:langs -->
+    <section class="l" id="de" lang="de">
+      <h1>Diese Seite ist in einen Gravitationsschacht gestürzt.</h1>
+      <p><a hreflang="de" href="https://tomlawesome.github.io/orbit-site/de/">Kurs nach Hause setzen →</a></p>
+    </section>
+    <section class="l" id="fr" lang="fr">
+      <h1>Cette page est tombée dans un puits gravitationnel.</h1>
+      <p><a hreflang="fr" href="https://tomlawesome.github.io/orbit-site/fr/">mets le cap sur l'accueil →</a></p>
+    </section>
+    <section class="l" id="es" lang="es">
+      <h1>Esta página cayó en un pozo gravitatorio.</h1>
+      <p><a hreflang="es" href="https://tomlawesome.github.io/orbit-site/es/">traza un rumbo de vuelta a casa →</a></p>
+    </section>
+    <section class="l" id="pt" lang="pt">
+      <h1>Esta página caiu em um poço gravitacional.</h1>
+      <p><a hreflang="pt" href="https://tomlawesome.github.io/orbit-site/pt/">traçar uma rota de volta para o início →</a></p>
+    </section>
+    <section class="l" id="id" lang="id">
+      <h1>Halaman ini jatuh ke dalam sumur gravitasi.</h1>
+      <p><a hreflang="id" href="https://tomlawesome.github.io/orbit-site/id/">tentukan rute pulang →</a></p>
+    </section>
+    <section class="l" id="zh-Hans" lang="zh-Hans">
+      <h1>这个页面掉进了引力井。</h1>
+      <p><a hreflang="zh-Hans" href="https://tomlawesome.github.io/orbit-site/zh-Hans/">规划航线回家 →</a></p>
+    </section>
+    <section class="l" id="ja" lang="ja">
+      <h1>このページは重力井戸に落ちてしまいました。</h1>
+      <p><a hreflang="ja" href="https://tomlawesome.github.io/orbit-site/ja/">ホームへの航路を設定する →</a></p>
+    </section>
+    <section class="l" id="ar" lang="ar" dir="rtl">
+      <h1>سقطت هذه الصفحة في بئر جاذبية.</h1>
+      <p><a hreflang="ar" href="https://tomlawesome.github.io/orbit-site/ar/">ارسم مسار العودة إلى الصفحة الرئيسية ←</a></p>
+    </section>
     <!-- /slot:langs -->
     <!-- slot:row -->
+    <ul class="others" aria-label="Languages">
+      <li><a lang="en" hreflang="en" href="#en">English</a></li>
+      <li><a lang="de" hreflang="de" href="#de">Deutsch</a></li>
+      <li><a lang="fr" hreflang="fr" href="#fr">Français</a></li>
+      <li><a lang="es" hreflang="es" href="#es">Español</a></li>
+      <li><a lang="pt" hreflang="pt" href="#pt">Português</a></li>
+      <li><a lang="id" hreflang="id" href="#id">Bahasa Indonesia</a></li>
+      <li><a lang="zh-Hans" hreflang="zh-Hans" href="#zh-Hans">简体中文</a></li>
+      <li><a lang="ja" hreflang="ja" href="#ja">日本語</a></li>
+      <li><a lang="ar" hreflang="ar" href="#ar">العربية</a></li>
+    </ul>
     <!-- /slot:row -->
   </main>
 </body>
