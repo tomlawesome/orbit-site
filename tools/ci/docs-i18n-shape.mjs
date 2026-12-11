@@ -6,8 +6,9 @@
  *   en, each section's first key (of a page and of an index entry), is the hash16 (16 lower-case hex) of the English
  *   section it was made from (#145; the layout before it kept these in a table, source.sections, keyed by section id,
  *   which the secret scan took for leaked keys); an index entry's sections have their page's en;
- *   source is exactly {generated, kept}: generated the English index's date the page was made from (an ISO
- *   date), kept the ids of the sections left in English, each a section of the page, once;
+ *   source is {generated, kept} and, optionally, attempts (#180): generated the English index's date the page was made
+ *   from (an ISO date), kept the ids of the sections left in English, each a section of the page, once, attempts a
+ *   map from a kept section's id to the runs it has been tried on, a whole number 0 to 3;
  *   an index entry's source is its page's;
  *   no img/ folder: every <img src> is one of the English folder's pictures (assets/docs/img/) or the mark; a page
  *   behind the English may still name a picture of the older English it was made from, reported, not failed.
@@ -34,6 +35,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDocs } from "./docs-shape.mjs";
+import { attemptProblems } from "../i18n/lib.mjs";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const HASH = /^[0-9a-f]{16}$/, ISO = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
@@ -57,7 +59,7 @@ function enProblems(where, sections, page = null) {
 function sourceProblems(where, src, ids) {
   if (!isObj(src)) return [`${where}: source is not an object`];
   if (Object.hasOwn(src, "sections")) return [`${where}: source.sections is the layout before #145: each section carries its own en instead`];
-  if (Object.keys(src).sort().join(",") !== "generated,kept") return [`${where}: source does not have exactly generated, kept`];
+  if (!["generated,kept", "attempts,generated,kept"].includes(Object.keys(src).sort().join(","))) return [`${where}: source does not have exactly generated, kept (and optionally attempts)`];
   const out = [];
   if (typeof src.generated !== "string" || !ISO.test(src.generated) || Number.isNaN(Date.parse(src.generated))) out.push(`${where}: source.generated is not an ISO date`);
   if (!Array.isArray(src.kept)) out.push(`${where}: source.kept is not a list`);
@@ -69,6 +71,7 @@ function sourceProblems(where, src, ids) {
       seen.add(id);
     }
   }
+  if (Object.hasOwn(src, "attempts")) out.push(...attemptProblems(src.attempts, src.kept, `${where}: source`, "section kept in English"));
   return out;
 }
 

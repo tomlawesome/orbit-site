@@ -374,6 +374,9 @@ a worker cannot stall the page. The climb's hold for `ready` (`holdAt`) is uncha
 promise, settled by `warmed`. (Corrected, #138: the hold's 8 s let-go, `WORLD_WAIT`, is gone since ADR-0002 6.7. Its
 backstop is now `WORLD_FAILED`, 30 s of real time standing at the hold, counted from when the journey reaches it; past
 it the world counts as failed and is given up, `abandon()`, and the journey goes on painted. `journey.js`.)
+(Note, 2026-12-01: the climb keeps real time on the worker path as written, but the descent now always caps stalls
+(`clock.stalls(true)`, #163, decision 10a), whichever path draws it, so a stall cannot skip the farewell. The words
+"real time" here and in the table below are the climb's.)
 
 **Ordering and the four cases section 6 asked about.** Messages between one page and one worker arrive in order,
 so `canvases` never precedes `hello`, and a `size` posted before `canvases` is carried in it. *A lost context*: in

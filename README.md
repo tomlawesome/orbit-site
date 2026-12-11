@@ -40,14 +40,15 @@ Words used in the table:
 | --- | --- |
 | `index.html` | The sunrise (the hub: three more planets on their own orbits round the ring, each a section), the sky, the dusk, the three landings, and the flight's chrome |
 | `install.html` | Arrives at `./#install` |
-| `404.html` | Not found |
+| `404.html` | Not found: the black hole, in English with a row of the built languages (#192); `tools/pages.mjs` writes its language parts |
+| `assets/notfound/` | The 404's `sky.js` (the falling stars) and `words.json`, its words in each built language, written by `tools/pages.mjs` and copied by the Orbit app (ai/orbit#2048) |
 | `assets/door/` | The shared door (ADR-0001): the Earth door, the flight, their engine, timeline, stylesheet, markup and imagery, in one self-contained folder Orbit pulls in unchanged. `assets/door/README.md` is its interface. Also licensed AGPL-3.0 (`LICENSE`, section 3) |
 | `assets/site.css` | The site's own styles: the five theme packs (orbit `web/src/lib/packs.css`) and the rules that spend them, from `flight.css`, `home.css` and `design/v19/home.html` |
 | `assets/fonts/` | The three typefaces, served from the site (#92): Space Grotesk, Inter and JetBrains Mono, each its foundry's latest release trimmed by `tools/fonts.mjs` to one small variable woff2 (latin, the weights the pages use); `fonts.css` holds their `@font-face` rules, each naming its source release (`index.html` and `404.html` link it), and `OFL-*.txt` each family's licence. `jetbrains-mono-latin.woff2` is also the file the door's worker writes with (ADR-0004 6a, `settings.fonts`) |
 | `tools/fonts.mjs` | Writes `assets/fonts/` (`npm ci --prefix tools && node tools/fonts.mjs`; needs the network and `unzip`): downloads each family's release, checks its sha256, trims it the same way every time with HarfBuzz's subsetter (`harfbuzzjs`) and packs it with Google's woff2 encoder (`wawoff2`). Its table of releases is the fonts' one pin; Renovate watches the tags |
 | `assets/vendor/` | Mermaid's release file (`mermaid-<version>.min.js`, the npm package's `dist/mermaid.min.js`, unchanged) and its licence. `assets/js/pads.js` loads it when a docs page has a diagram; its path there (`MERMAID`) is the version's one pin, with the file's sha384 beside it as the script's integrity (the browser and the lint both refuse a file that does not match), and the commands to add a new one are beside it |
-| `assets/js/law.js` | The chart law (orbit `web/src/lib/data/chart.js`) |
-| `assets/js/data.js` | The sample workspace; fictional; dates are lead times from today |
+| `assets/js/law.js` | The chart law (orbit `web/src/lib/data/chart.js`); also writes the demo's dates, repeat phrases and money in the page's language (through `lang.js`) |
+| `assets/js/data.js` | The sample workspace; fictional; dates are lead times from today. The sample's page words are translated on each language page: a section's name is a catalogue key, an item's type a code word and a document's "added …" line raw values (a date, a size), which `home.js` turns into words when it draws them, and the inbox's sentences are catalogue keys with raw values; the household's own names, item titles, providers and file names are kept as written |
 | `assets/js/sky.js` | The home sky's star tiles, grain, packs |
 | `assets/js/home.js` | Dial, galaxy and flight, manifest, drawers, inbox |
 | `assets/js/tour.js` | The film: vocabulary, chapters, player, transport |
@@ -113,7 +114,8 @@ storage and nowhere else; *reset the site* in the account card clears it.
 The walk is optional, and puts the sky back as it found it when it ends.
 
 Default pack: after dark. Links are relative; the `og:image` tags and the
-404's link are the only absolute URLs.
+404's links are the only absolute URLs, and the 404 loads its files from
+`/orbit-site/`, since Pages serves it at every depth.
 
 ## Approved third-party content
 

@@ -3,9 +3,9 @@
  * alone (B1 to B7) and judged through what a visitor or a console can see: the page's markup, its classes, its text,
  * its console, its history, and what the browser reports about its own work.
  *
- *   B1  a burst of 20 window resizes within 200 ms on the home view draws the galaxy once, after the burst.
- *       Counted as batches of changes to the nodes inside #galaxy (one render is one batch). Controls: nothing
- *       changes while the page is idle, and one real resize does redraw it.
+ *   B1  a burst of 20 window resizes at once on the home view draws the galaxy once, after the burst.
+ *       Counted as the times #galaxy is emptied for a redraw (one record each, so draws made in one task still count one by one).
+ *       Controls: nothing changes while the page is idle, and one resize does redraw it, after the event.
  *   B2  the install page opened after the shared WebGL world's context was lost (lost at the door, with the world
  *       prepared and nobody holding it) takes the flat path (#installpad.flat), nothing draws to the lost context,
  *       and no WebGL error is logged; the information page, which draws the same world, likewise. Controls: the
@@ -68,7 +68,7 @@ const until = async (read, ok, ms, every = 50) => {
 
 /* a case: `fn(want)` calls want(ok, what-it-should-be-and-what-was-seen) for each thing it judges; an exception
    from fn is a failure of the case, named */
-const runCase = async (id, name, fn) => {
+const runCase = async (id, name, fn, quarantine = null) => {
   const t0 = Date.now();
   const problems = [];
   const notes = [];
@@ -76,11 +76,15 @@ const runCase = async (id, name, fn) => {
   want.note = (msg) => notes.push(msg);
   try { await fn(want); } catch (e) { problems.push(`could not be judged: ${e.message.split("\n")[0]}`); }
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  console.log(`${problems.length ? "FAIL" : "ok  "} ${id} ${name} (${secs}s)`);
+  console.log(`${problems.length ? (quarantine ? "QUARANTINED FAIL" : "FAIL") : "ok  "} ${id} ${name} (${secs}s)${problems.length && quarantine ? ` (${quarantine}, not gating)` : ""}`);
   for (const n of notes) console.log(`       ${id}: (${n})`);
   for (const p of problems) console.log(`       ${id}: ${p}`);
-  results.push({ id, problems });
+  results.push({ id, problems: quarantine ? [] : problems });
 };
+/* A flaky case past its third sighting (docs/flakes.md) still runs and reports, but a failure does not fail the run:
+   it leaves the merge gate until its issue fixes, rewrites or deletes it (#107; same as journey.mjs). Call it as a
+   line of its own that starts with await and the quarantined call and the issue, which tools/ci/flake-gate.sh reads */
+const quarantined = (issue, id, name, fn) => runCase(id, name, fn, issue);
 
 /* a console message that is the browser (or the page) reporting a WebGL fault: an error mentioning WebGL, or the
    driver's own warning ("WebGL warning: drawArrays: ..." in Firefox, "WebGL: INVALID_OPERATION: ..." in Chromium).
@@ -129,33 +133,46 @@ const homeCases = async (ctx, background) => {
     await page?.close();
     return;
   }
-  await runCase("B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
+  await quarantined("#191", "B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
     await page.evaluate(() => {
       window.__galaxyDraws = 0;
-      new MutationObserver(() => { window.__galaxyDraws++; }).observe(document.querySelector("#galaxy"), { subtree: true, childList: true });
+      /* a draw empties #galaxy first (replaceChildren), which is one record on #galaxy itself however many draws share
+         a task; counting those, not the batches the observer delivers, tells 20 draws made in one task from 1 */
+      const galaxy = document.querySelector("#galaxy");
+      const count = (records) => { for (const r of records) if (r.target === galaxy && r.removedNodes.length) window.__galaxyDraws++; };
+      const mo = new MutationObserver(count);
+      mo.observe(galaxy, { childList: true });
+      window.__galaxyFlush = () => count(mo.takeRecords());
     });
-    const draws = () => page.evaluate(() => window.__galaxyDraws);
+    const draws = () => page.evaluate(() => { window.__galaxyFlush(); return window.__galaxyDraws; });
     /* control 1: idle, nothing changes inside the galaxy */
     await sleep(800);
     const idle = await draws();
     want(idle === 0, `control: the galaxy changed ${idle} time(s) while the page was idle, so the count says nothing`);
-    /* control 2: one real resize does draw it again (so the count can move at all) */
-    await page.setViewportSize({ width: 1180, height: 760 });
-    const afterOne = await until(draws, (n) => n > idle, 4000);
-    want(afterOne > idle, "control: a real window resize never redrew the galaxy, so the count cannot show a redraw");
-    await sleep(1000);
-    /* the burst: 20 resize events 10 ms apart, 200 ms in all */
+    /* Every resize event is dispatched inside one synchronous task, so no timer (the galaxy's debounce) can run
+       between two of them however slow the runner is: the burst is one burst by construction, not by how fast
+       a setTimeout loop gets through 20 turns. (It used to space them 10 ms apart; a stall of over the 150 ms
+       debounce between two turns split the burst into two draws, #191.) */
+    const resizes = (n) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.dispatchEvent(new Event("resize")); window.__galaxyFlush(); return window.__galaxyDraws; }, n);
+    /* control 2: one resize is drawn again, after it and not inside it (so the count can move at all, and a draw
+       made at once, per event, would show in the count the call returns) */
+    const during1 = (await resizes(1)) - idle;
+    want(during1 === 0, `control: one resize redrew the galaxy ${during1} time(s) inside the event, want it after`);
+    const afterOne = await until(draws, (n) => n > idle, 10000);
+    want(afterOne > idle, "control: a resize never redrew the galaxy, so the count cannot show a redraw");
+    /* what one resize made is what one redraw is */
+    const perRender = afterOne - idle;
+    /* the burst: 20 resize events at once. One draw per event would already be in the count the call returns; a
+       debounce draws nothing yet and then once. Wait for that draw (the only deadline is the test's own), then let
+       several debounce windows go by to see that no second draw follows. */
     const before = await draws();
-    await page.evaluate(() => new Promise((done) => {
-      let n = 0;
-      const tick = () => { window.dispatchEvent(new Event("resize")); if (++n < 20) setTimeout(tick, 10); else done(); };
-      tick();
-    }));
-    await sleep(1500);
+    const inside = (await resizes(20)) - before;
+    want(inside === 0, `20 resize events redrew the galaxy ${inside} time(s) inside the burst, want none until it is over`);
+    await until(draws, (n) => n > before, 10000);
+    await sleep(750);
     const burst = (await draws()) - before;
-    want.note(`idle ${idle}, one resize ${afterOne - idle}, burst of 20 ${burst}`);
-    want(burst === 1, `20 resize events in 200 ms redrew the galaxy ${burst} time(s), want exactly 1 (after the burst)`);
-    await page.setViewportSize({ width: 1280, height: 800 });
+    want.note(`idle ${idle}, one resize ${perRender}, burst of 20 ${burst}`);
+    want(burst === perRender, `20 resize events redrew the galaxy ${burst} time(s), want exactly ${perRender} (one redraw, after the burst)`);
   });
 
   /* the rest of the work does not need this page to be quiet: start B2 and B3 now */

@@ -587,6 +587,24 @@ door_case "a door module using import.meta.url" assets/door/stars.js 'export con
 door_case "a site module importing inside the folder" assets/js/sky.js 'import { DAWN_FAR as Z } from "../door/stars.js";' "assets/js/sky.js:.*index.js"
 # Case (n): a url() in door.css reaching outside the folder -> fails, names door.css.
 door_case "a door.css url outside the folder" assets/door/door.css '#door .x{background:url(../img/mark.svg)}' "assets/door/door.css -> ../img/mark.svg"
+# Cases (pre1)-(pre2) judge the refs section's modulepreload rule (#162 ALL-F4): index.html's list must be the module
+# graph of its entry, no more and no less. preload_case <label> <sed expression> <named>: index.html edited by the sed
+# expression must fail the refs section with a message naming <named>.
+preload_case() {
+  sed -i "$2" index.html
+  commit_all "$1"
+  lint_to_out refs
+  if [ "$rc" -eq 1 ] && grep -q "$3" "$out"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 naming $3)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+preload_case "(pre1) a module the page imports missing from the preload list" '\|<link rel="modulepreload" href="assets/door/busy.js" />|d' "assets/door/busy.js is imported by the page's modules but not modulepreloaded"
+preload_case "(pre2) a preload of a module nothing imports" 's|<link rel="modulepreload" href="assets/door/busy.js" />|&\n  <link rel="modulepreload" href="assets/js/planets3d.js" />|' "assets/js/planets3d.js is modulepreloaded but no module of the page imports it"
 # Cases (n2)-(n9) judge the outside-address rule of the same section (issue #72, owner rule 2026-10-20: nothing the
 # Orbit app uses may load from an outside source, and Orbit copies assets/door/ unchanged): an http://, https:// or
 # protocol-relative //host address in a door .js or in door.css fails and names the file, except the SVG namespace.
@@ -1412,16 +1430,17 @@ yaml_pass_case "p176: publish_docs with its allowed keys in another order" '
 # bare string, a mapping, and local, remote, template and component entries. inc_case <label> <how> <entries>:
 # <entries> is the text after "include:" with \n for newlines, replacing the file's own include; <how> is pass or refuse.
 # The two snippet entries (catchup-check, batch-intake; ai/agent-infra#114) are allowed beside it, each once,
-# and the job_rule / workflow_rules !reference to them resolves (p208-p222).
+# and the job_rule / workflow_rules !reference to them resolves (p208-p222); so is the dev-landing entry
+# (ai/agent-infra#113), the fourth (p274-p279).
 inc_pass="  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case() {
-  # a refuse case keeps the two pinned snippet entries behind the planted fault (a list of entries
+  # a refuse case keeps the three pinned snippet entries behind the planted fault (a list of entries
   # that carry none of their own), so the !reference lines still resolve and the case fails only
   # for its own fault, named by the include message (or $4); bare strings and mappings cannot
   # take list entries and fail on the shape alone
   e="$3"
   case "$e" in
-    "  - "*) case "$e" in *catchup-check/ci-template*|*batch-intake/ci-template*) ;; *) e="$e$inc_two$inc_three" ;; esac ;;
+    "  - "*) case "$e" in *catchup-check/ci-template*|*batch-intake/ci-template*|*dev-landing/ci-template*) ;; *) e="$e$inc_two$inc_three$inc_four" ;; esac ;;
   esac
   if [ "$2" = pass ]; then
     yaml_pass_case "$1" 'y = y.replace(/\ninclude:\n(?:  .*\n)+/, "\ninclude:\n'"$e"'");'
@@ -1431,7 +1450,9 @@ inc_case() {
 }
 inc_two="  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_three="  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check and batch-intake, full shas) pass" pass "$inc_pass$inc_two$inc_three"
+# dev-landing at the commit the tag dev-landing/v1 names, as the committed file pins it
+inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check, batch-intake and dev-landing, full shas) pass" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p178: an include from another project" refuse "  - project: ai/other\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p179: an include of another file in ai/agent-infra" refuse "  - project: ai/agent-infra\n    file: scripts/other.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p180: an include with a tag as ref" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: v1.0.0\n"
@@ -1462,16 +1483,24 @@ inc_case "p204: a remote include as a bare string" refuse " https://example.inva
 inc_case "p205: an include from a project with a similar name and the right file" refuse "  - project: tomlawesome/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p206: the allowed entry with file under a parent path" refuse "  - project: ai/agent-infra\n    file: /scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p207: the allowed entry with a ref that has trailing text" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567 extra\n"
-inc_case "p208: the three allowed entries" pass "$inc_pass$inc_two$inc_three"
-inc_case "p209: private-details and catchup-check only, while the file references .batch-intake" refuse "$inc_pass$inc_two" "the include of scripts/batch-intake/ci-template.yml is not there"
+inc_case "p208: the four allowed entries" pass "$inc_pass$inc_two$inc_three$inc_four"
+inc_case "p209: private-details, catchup-check and dev-landing only, while the file references .batch-intake" refuse "$inc_pass$inc_two$inc_four" "the include of scripts/batch-intake/ci-template.yml is not there"
 inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v2\n"
 inc_case "p211: a batch-intake entry with a 39-character sha" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef0123456\n"
 inc_case "p212: a batch-intake entry from another project" refuse "$inc_pass  - project: ai/other\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two"
+inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two$inc_three$inc_four"
 inc_case "p214: a snippet entry with an extra rules key" refuse "$inc_pass$inc_two    rules:\n      - when: always\n"
-inc_case "p215: another file in ai/agent-infra beside the allowed three" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/backmerge-skip/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
+inc_case "p215: another file in ai/agent-infra beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/backmerge-skip/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p216: a snippet entry beside a local entry" refuse "$inc_pass$inc_two  - local: other.yml\n"
 # the !reference lines point at the snippets' hidden keys, which live in the included files
+# the dev-landing entry (ai/agent-infra#113): allowed at a full commit, once, as the fourth entry and no more
+inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v1\n"
+inc_case "p275: the dev-landing entry at a branch as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: primary\n"
+inc_case "p276: a fifth entry, dev-landing twice" refuse "$inc_pass$inc_two$inc_three$inc_four$inc_four"
+inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p278: the other three without dev-landing, while the file references .dev-landing" refuse "$inc_pass$inc_two$inc_three" "the include of scripts/dev-landing/ci-template.yml is not there"
+split_case "p279: a !reference to .dev-landing-check, which this check does not resolve" $ci "dev-landing-check" '
+  y = y.replace("    - !reference [.dev-landing, job_rule]\n", "    - !reference [.dev-landing-check, rules]\n");'
 split_case "p217: a !reference to .catchup-check with no catchup-check include" $ci "catchup-check" '
   y = y.replace(/\n  - project: ai\/agent-infra\n    ref: [0-9a-f]{40} # catchup-check\/v2\n    file: scripts\/catchup-check\/ci-template.yml/, "");'
 split_case "p218: a !reference to .batch-intake with no batch-intake include" $ci "batch-intake" '
@@ -1544,6 +1573,61 @@ split_case "p231: lint taking the catchup-check job_rule by a YAML anchor on the
   y = swap(top(y, "  rules: &route_list\n" + CC), "lint", "  rules: *route_list\n");'
 split_case "p232: scan:gitleaks taking the rules of scan:trivy, which carry the catchup-check job_rule, by !reference" $ci "scan:gitleaks.*skip the secret scan" "$route_js"'
   y = swap(y, "scan:gitleaks", "  rules:\n    - !reference [scan:trivy, rules]\n");'
+# Cases p280-p283 (ai/agent-infra#113): the push that lands a merge on dev runs scan:gitleaks and private-details
+# only, so neither takes the dev-landing job_rule, by its own rules or by extends; lint does take it (tests), so
+# planting it there is no refusal.
+split_case "p280: scan:gitleaks taking the dev-landing job_rule" $ci "scan:gitleaks takes !reference \[\.dev-landing, job_rule\].*lands a merge on dev" "$ci_gate_js"'
+  y = plant(y, "scan:gitleaks", ".dev-landing");'
+split_case "p281: private-details taking the dev-landing job_rule" $ci "private-details takes !reference \[\.dev-landing, job_rule\].*lands a merge on dev" "$ci_gate_js"'
+  y = plant(y, "private-details", ".dev-landing");'
+split_case "p282: scan:gitleaks taking the dev-landing job_rule by extends" $ci "scan:gitleaks takes !reference \[\.dev-landing, job_rule\]" "$route_js"'
+  y = swap(hidden(y, "  rules:\n    - !reference [.dev-landing, job_rule]\n"), "scan:gitleaks", "  extends: .route_rules\n");'
+split_pass_case "p283: lint without the dev-landing job_rule (control: the check asks nothing of lint)" $ci '
+  y = y.replace(/(\nlint:\n(?:[ #].*\n)*?  rules:\n)    - !reference \[\.dev-landing, job_rule\]\n/, "$1");'
+# Cases p284-p299 (ai/agent-infra#113, "Five minutes. Max."): scan:gitleaks and private-details are the jobs that
+# run on the push landing a merge on dev, so each needs a job timeout of 5 minutes or less, set on the job or
+# inherited through extends (the last parent wins). An unreadable value, a bare number or no timeout is refused
+# (fail closed). Each case first gives both jobs `5m`, then changes one thing, so it fails only for that fault;
+# every edit adds a comment line, so the case still changes the file once the committed jobs carry `timeout: 5m`.
+tmo_js='
+  const drop = (y, job) => y.replace(new RegExp("(\\n" + job + ":\\n(?:[ #].*\\n)*?)  timeout: .*\\n"), "$1");
+  const put = (y, job, val) => drop(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  timeout: " + val + " # case\n");
+  const none = (y, job) => drop(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  # no timeout here\n");
+  const via = (y, job, parents) => none(y, job).replace(new RegExp("(\\n" + job + ":\\n)"), "$1  extends: " + parents + "\n");
+  const both = (y, v) => put(put(y, "scan:gitleaks", v), "private-details", v);
+  const parent = (y, name, v) => y + "\n" + name + ":\n  timeout: " + v + "\n";'
+split_pass_case "p284: both jobs with timeout: 5m" $ci "$tmo_js"'
+  y = both(y, "5m");'
+split_pass_case "p285: both jobs with a timeout of 4m 30s" $ci "$tmo_js"'
+  y = both(y, "4m 30s");'
+split_pass_case "p286: both jobs with a timeout of 300s" $ci "$tmo_js"'
+  y = both(y, "300s");'
+split_pass_case "p287: scan:gitleaks 5 minutes and private-details 90 seconds, in words" $ci "$tmo_js"'
+  y = put(put(y, "scan:gitleaks", "5 minutes"), "private-details", "90 seconds");'
+split_pass_case "p288: both jobs taking timeout: 5m from a hidden parent by extends" $ci "$tmo_js"'
+  y = parent(y, ".fast_scan", "5m"); y = via(via(y, "scan:gitleaks", ".fast_scan"), "private-details", "[.fast_scan]");'
+split_pass_case "p289: scan:trivy with no timeout (control: only the two landing-push jobs are asked)" $ci "$tmo_js"'
+  y = none(both(y, "5m"), "scan:trivy");'
+split_case "p290: scan:gitleaks with no timeout" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = none(both(y, "5m"), "scan:gitleaks");'
+split_case "p291: private-details with no timeout" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = none(both(y, "5m"), "private-details");'
+split_case "p292: scan:gitleaks with a timeout of 6m" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "6m");'
+split_case "p293: private-details with a timeout of 301s" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "private-details", "301s");'
+split_case "p294: scan:gitleaks with a timeout of 1h" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "1h");'
+split_case "p295: private-details with a timeout the checker cannot read (soon)" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "private-details", "soon");'
+split_case "p296: scan:gitleaks with a bare number as the timeout" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = put(both(y, "5m"), "scan:gitleaks", "300");'
+split_case "p297: private-details taking a 6m timeout from a hidden parent by extends" $ci "private-details.*5 minutes or less" "$tmo_js"'
+  y = parent(y, ".slow_scan", "6m"); y = via(both(y, "5m"), "private-details", ".slow_scan");'
+split_case "p298: scan:gitleaks extending a 5m parent then a 10m one (the last parent wins)" $ci "scan:gitleaks.*5 minutes or less" "$tmo_js"'
+  y = parent(parent(y, ".fast_scan", "5m"), ".slow_scan", "10m"); y = via(both(y, "5m"), "scan:gitleaks", "[.fast_scan, .slow_scan]");'
+split_pass_case "p299: scan:gitleaks extending a 10m parent then a 5m one (the last parent wins)" $ci "$tmo_js"'
+  y = parent(parent(y, ".fast_scan", "5m"), ".slow_scan", "10m"); y = via(both(y, "5m"), "scan:gitleaks", "[.slow_scan, .fast_scan]");'
 # Cases p233-p242 (#141): a pipeline started from the web with TRANSLATE=true runs no browser test, no coverage
 # and no lint test (the translation does not touch the site's code), but every secret scan still runs. ci-split
 # refuses .gitlab-ci.yml when live:firefox, live:chromium, coverage, lint:test or lint:import lack the
@@ -2122,7 +2206,10 @@ site_case "an outside frame in install.html" install.html '<iframe src="https://
 site_case "an outside @font-face in a style in 404.html" 404.html '<style>@font-face{font-family:Z;src:url(https://fonts.example.invalid/z.woff2) format("woff2")}</style>' "404.html"
 site_case "an outside @import in a style in index.html" index.html '<style>@import url("https://fonts.example.invalid/f.css");</style>' "index.html"
 site_ok "a local stylesheet link in index.html" index.html '<link rel="stylesheet" href="assets/site.css" />'
-site_ok "a local script in 404.html" 404.html '<script src="assets/js/main.js"></script>'
+# 404.html is served at any depth, so its loads are named from the root with the site's base (#192, #195)
+site_ok "a local script in 404.html, root-absolute" 404.html '<script src="/orbit-site/assets/js/main.js"></script>'
+site_case "a relative script in 404.html" 404.html '<script src="assets/js/main.js"></script>' "404.html loads assets/js/main.js: a load in 404.html must be root-absolute"
+site_case "a root-absolute script in 404.html that does not exist" 404.html '<script src="/orbit-site/assets/js/no-such.js"></script>' "404.html -> /orbit-site/assets/js/no-such.js is missing"
 site_ok "a local @font-face in a style in 404.html" 404.html '<style>@font-face{font-family:Z;src:url(assets/img/mark.svg)}</style>'
 site_ok "a link to another site in index.html" index.html '<a href="https://example.invalid/credit" target="_blank" rel="noopener">credit</a>'
 site_ok "an outside address as text in index.html" index.html '<p>curl -fsSL https://example.invalid/get.sh | sh</p>'
@@ -3003,6 +3090,12 @@ if git -C "$root" cat-file -e e283e71534d7ec5bbc8fcad8ad44317321d89c47 2>/dev/nu
   galaxy_case "(gal5) Gaia's picture under the shipped name" 1 "Gaia's picture"
 else
   echo "ok   (gal5) Gaia's blob is not in this clone: not run"
+fi
+if git -C "$root" cat-file -e 5a10103ca37f94141a4b02e9e11bd2c5645097f1 2>/dev/null; then
+  git -C "$root" cat-file blob 5a10103ca37f94141a4b02e9e11bd2c5645097f1 > assets/img/install/galaxy.webp
+  galaxy_case "(gal5b) Gaia's other picture under the shipped name" 1 "Gaia's picture"
+else
+  echo "ok   (gal5b) Gaia's second blob is not in this clone: not run"
 fi
 printf 'other bytes, a space in the name' > "assets/img/docs/my galaxy.webp"
 galaxy_case "(gal6) a galaxy*.webp with other bytes and a space in its name" 1 'assets/img/docs/my galaxy.webp'

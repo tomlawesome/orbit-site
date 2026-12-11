@@ -92,7 +92,9 @@ export function englishCatalogue(n = 130) {
 }
 /* a catalogue as the job would write it, and the state beside it */
 export const translateCatalogue = (en) => Object.fromEntries(Object.entries(en).map(([k, v]) => [k, swap(v)]));
-export const stateFor = (en, kept = []) => ({ catalogue: Object.fromEntries(Object.keys(en).map((k) => [k, hash16(en[k])])), kept });
+/* a value as the job fingerprints it: text itself; a plural entry (#179) its [category, text] pairs in CLDR order */
+export const fingerprint = (v) => (v && typeof v === "object" ? JSON.stringify(["zero", "one", "two", "few", "many", "other"].filter((c) => Object.hasOwn(v, c)).map((c) => [c, v[c]])) : v);
+export const stateFor = (en, kept = []) => ({ catalogue: Object.fromEntries(Object.keys(en).map((k) => [k, hash16(fingerprint(en[k]))])), kept });
 
 const put = (dir, p, v) => { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), typeof v === "string" ? v : JSON.stringify(v)); };
 
@@ -213,6 +215,23 @@ export function reportNames(report, id, rule) {
   return hit;
 }
 
+/* ---- #179 plural keys: a count's wording is one key whose value is {category: text}; the job asks for it as one item and gets
+   one answer item per category, id "<key>#<category>" ---- */
+export const PL_KEY = "pl001", PL_EN = { one: "{n} thing", other: "{n} things" };
+export const AR = { name: "العربية", english: "Arabic", voice: "plain", built: false, dir: "rtl", script: "arabic" };
+/* the words the fake gives a form: zero, one and two (single numbers in Arabic) leave {n} out, the others keep it */
+export const formText = (cat) => (["zero", "one", "two"].includes(cat) ? `${cat}-form` : `${cat}-form {n}`);
+/* a script for startFake that answers a catalogue chunk the way spec 2.4 asks: a plural item gets one answer item per category it
+   lists in forms; drop: a category left out; texts: {id or id#category: text} replaces that answer; every other item is swapped */
+export const pluralScript = ({ drop = null, texts = {} } = {}) => (cid, n, q, ans) => {
+  if (!cid.startsWith("site/") || !q.item || !Array.isArray(q.item.items)) return undefined;
+  const items = q.item.items.flatMap((it) => {
+    if (!it.plural) return [{ id: it.id, text: texts[it.id] ?? swap(it.text) }];
+    return Object.keys(it.forms || {}).filter((c) => c !== drop).map((c) => ({ id: `${it.id}#${c}`, text: texts[`${it.id}#${c}`] ?? formText(c) }));
+  });
+  return { answer: { items } };
+};
+
 /* the tests' shared reporting: a line per check, and a case that throws is a failed check, never a crash */
 export const T = {
   failed: false,
@@ -225,6 +244,14 @@ export const T = {
   },
   done() { process.exit(T.failed ? 1 : 0); },
 };
+/* a test taken out of the gate under an issue (the flake rule): runs fn like T.attempt, but a failed check or a throw inside it
+   prints a QUARANTINED FAIL line and does not set T.failed. Passing checks print ok as usual; checks outside are unchanged.
+   tools/ci/flake-gate.sh finds the calls by the call written as a line of its own (see its header) */
+export async function quarantined(issue, name, fn) {
+  const real = T.check;
+  T.check = (n, ok, detail) => { if (ok) return real.call(T, n, ok, detail); console.log(`QUARANTINED FAIL ${n} (${issue}, not gating): ${detail}`); };
+  try { await fn(); } catch (e) { T.check(name, false, String(e && e.message || e)); } finally { T.check = real; }
+}
 /* the ids sent in the batches, split into the docs items and the catalogue chunks */
 export const idsOf = (fake) => fake.sent.map((q) => q.customId);
 export const docsIds = (fake) => idsOf(fake).filter((i) => i.startsWith("docs/")).sort();

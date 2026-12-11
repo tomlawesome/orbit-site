@@ -342,9 +342,11 @@ const merge = (a, b) => {
   for (const [k, x] of Object.entries(b)) out[k] = Object.hasOwn(a, k) ? merge(a[k], x) : x;
   return out;
 };
-// The shared snippets a pinned include may bring in besides private-details (ai/agent-infra#114); each
-// adds hidden keys and, for catchup-check, one job that sets no environment and holds no token.
-const SNIPPETS = { ".catchup-check": "scripts/catchup-check/ci-template.yml", ".batch-intake": "scripts/batch-intake/ci-template.yml" };
+// The shared snippets a pinned include may bring in besides private-details (ai/agent-infra#114, and
+// dev-landing for #113); each adds hidden keys and, for catchup-check, one job that sets no environment
+// and holds no token. Of dev-landing only .dev-landing is resolved; its .dev-landing-check is not used
+// here, so a reference to it is refused like any key not in the file.
+const SNIPPETS = { ".catchup-check": "scripts/catchup-check/ci-template.yml", ".batch-intake": "scripts/batch-intake/ci-template.yml", ".dev-landing": "scripts/dev-landing/ci-template.yml" };
 const PRIVATE_DETAILS = "scripts/private-details/ci-template.yml";
 const includeOk = (e) => isObj(e) && Object.keys(e).sort().join() === "file,project,ref" && e.project === "ai/agent-infra"
   && typeof e.ref === "string" && /^[0-9a-f]{40}$/.test(e.ref) && (e.file === PRIVATE_DETAILS || Object.values(SNIPPETS).includes(e.file));
@@ -438,18 +440,20 @@ for (const k of ["before_script", "after_script", "cache", "services", "image", 
 }
 // another file could add a job this check never sees, so the only includes allowed are the
 // shared private-details template (#110) and, beside it, the shared catchup-check and
-// batch-intake snippets (ai/agent-infra#114), each once and pinned to a full commit: a list
-// of one to three entries with exactly the keys project, file and ref, and nothing else
+// batch-intake snippets (ai/agent-infra#114) and the dev-landing snippet (ai/agent-infra#113),
+// each once and pinned to a full commit: a list of one to four entries with exactly the keys
+// project, file and ref, and nothing else
 if ("include" in doc) {
   const inc = doc.include;
-  const ok = Array.isArray(inc) && inc.length >= 1 && inc.length <= 3 && inc.every(includeOk)
+  const ok = Array.isArray(inc) && inc.length >= 1 && inc.length <= 4 && inc.every(includeOk)
     && new Set(inc.map((e) => e.file)).size === inc.length && inc.some((e) => e.file === PRIVATE_DETAILS);
-  if (!ok) bad(".gitlab-ci.yml: has a top-level include that is not the one allowed; a job in another file would escape this check, so the only includes are a list of project: ai/agent-infra entries, each with a full 40-character lowercase hex commit as ref, for scripts/private-details/ci-template.yml and at most once each scripts/catchup-check/ci-template.yml and scripts/batch-intake/ci-template.yml");
+  if (!ok) bad(".gitlab-ci.yml: has a top-level include that is not the one allowed; a job in another file would escape this check, so the only includes are a list of project: ai/agent-infra entries, each with a full 40-character lowercase hex commit as ref, for scripts/private-details/ci-template.yml and at most once each scripts/catchup-check/ci-template.yml, scripts/batch-intake/ci-template.yml and scripts/dev-landing/ci-template.yml");
 }
 // The snippets' job_rule takes a job off a catch-up or batch merge request (ai/agent-infra#114).
 // Those merge onto a branch mirrored to GitHub, so the jobs that look for secrets and personal
-// details must run on them too: none of the three takes a snippet's job_rule, whether in its
-// own rules, through extends or through a !reference in the file. Read from the file as
+// details must run on them too: none of the three takes a catch-up or batch-intake job_rule (lint may
+// take the dev-landing one, the two scans may not), whether in its own rules, through extends or
+// through a !reference in the file. Read from the file as
 // written, since resolve() turns a snippet's rule into an empty list.
 const SCANS = ["lint", "scan:gitleaks", "private-details"];
 // the rules a key runs: its own, else those of its last parent in extends that has some
@@ -481,8 +485,31 @@ const snippetRules = (v, out = new Set(), seen = new Set(), depth = 0) => {
   for (const x of Object.values(v)) snippetRules(x, out, seen, depth);
   return out;
 };
+// The dev-landing job_rule takes a job off the push that lands a merge on dev (ai/agent-infra#113): that
+// push runs scan:gitleaks and private-details only, the one look at the merge commit GitLab writes, so
+// neither takes it; lint (tests, minutes long) does.
+for (const j of ["scan:gitleaks", "private-details"]) {
+  if (snippetRules(rulesOf(j)).has(".dev-landing")) bad(`.gitlab-ci.yml: ${j} takes !reference [.dev-landing, job_rule] in its rules, which would skip it on the push that lands a merge on dev; that push is the only pipeline to see the merge commit GitLab writes (ai/agent-infra#113). Take the line off scan:gitleaks and private-details`);
+}
 for (const j of SCANS) {
-  for (const s of snippetRules(rulesOf(j))) bad(`.gitlab-ci.yml: ${j} takes !reference [${s}, job_rule] in its rules, which would skip the secret scan on a catch-up or batch merge request; that merge lands on a branch mirrored to GitHub, so a secret or personal detail it carried would be published unchecked. Take the line off ${SCANS.join(", ")}`);
+  for (const s of [...snippetRules(rulesOf(j))].filter((s) => s !== ".dev-landing")) bad(`.gitlab-ci.yml: ${j} takes !reference [${s}, job_rule] in its rules, which would skip the secret scan on a catch-up or batch merge request; that merge lands on a branch mirrored to GitHub, so a secret or personal detail it carried would be published unchecked. Take the line off ${SCANS.join(", ")}`);
+}
+
+// The push that lands a merge on dev runs scan:gitleaks and private-details only, "Five minutes. Max."
+// (ai/agent-infra#113): each carries a job timeout of 300 seconds or less, set on the job or taken
+// through extends as GitLab merges it (expand(): later parents win, the job's own key wins over all).
+// Anything not read as number+unit parts (h, m, s, or the words) totalling 300 seconds or less is refused.
+const timeoutSeconds = (t) => {
+  if (typeof t !== "string") return undefined;
+  const str = t.trim(), re = /(\d+)\s*(hours?|minutes?|seconds?|h|m|s)(?![a-z])\s*/gy;
+  let total = 0, n = 0, end = 0, m;
+  while ((m = re.exec(str)) !== null) { total += Number(m[1]) * { h: 3600, m: 60, s: 1 }[m[2][0]]; n++; end = re.lastIndex; }
+  return n > 0 && end === str.length ? total : undefined;
+};
+for (const j of ["scan:gitleaks", "private-details"]) {
+  const t = isObj(doc[j]) ? expand(j).timeout : undefined;
+  const sec = timeoutSeconds(t);
+  if (sec === undefined || sec > 300) bad(`.gitlab-ci.yml: ${j} has ${t === undefined ? "no timeout" : `timeout ${JSON.stringify(t)}`}, but it runs on the push that lands a merge on dev, which runs fast checks only: set a timeout of 5 minutes or less on it, or on a parent it extends (ai/agent-infra#113)`);
 }
 
 // the secret scan: gitleaks git reads every ref's history by default (its log options are --all), and GitLab's fetch
@@ -740,8 +767,9 @@ if (isObj(doc.default) && (Object.hasOwn(doc.default, "services") || (isObj(expa
 const read = (p) => (fs.existsSync(at(p)) ? fs.readFileSync(at(p), "utf8") : null);
 // Release readiness (#156): `release_readiness` runs only on a merge request from dev into main (that rule, then
 // `when: never`, so no other pipeline gets it), and every other job waits for it, by stage or by an optional need.
-// A job with an empty `needs` would start beside it, so none has one but the two secret scans' `private-details`
-// and `scan:gitleaks` (cheap; judged by nothing the readiness depends on) and translate_docs, which the check
+// A job with an empty `needs` would start beside it, so none has one but `private-details` (cheap; judged by
+// nothing the readiness depends on) and translate_docs. `scan:gitleaks` has no `needs` and waits by stage, as
+// .gitlab-ci.yml says; it is only exempt from the empty-needs check below. translate_docs is one the check
 // above holds to `needs: []` itself (a need on another job could bring a dotenv report into the job with the key;
 // it never runs on a merge request).
 const READY_RULES = [`$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"`];

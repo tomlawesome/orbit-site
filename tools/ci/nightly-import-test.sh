@@ -1656,6 +1656,9 @@ import hashlib, json, os, sys, zipfile
 out, sc = sys.argv[1:3]
 REG = 0o100644
 def h16(s): return hashlib.sha256(s.encode('utf-8')).hexdigest()[:16]
+# a catalogue value as the job fingerprints it (sourceText, tools/i18n/lib.mjs): text itself; a plural entry its
+# [category, text] pairs in the fixed CLDR order, as compact JSON
+def src(v): return json.dumps([[c, v[c]] for c in ('zero', 'one', 'two', 'few', 'many', 'other') if c in v], separators=(',', ':'), ensure_ascii=False) if isinstance(v, dict) else v
 def dump(o): return json.dumps(o, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
 srcs = json.load(open('tools/docs-sources.json'))
 idx = json.load(open('assets/docs/index.json'))
@@ -1680,7 +1683,7 @@ for n, s in enumerate(srcs):
     entries.append(q)
 files['assets/docs-i18n/de/index.json'] = dump({'generated': idx['generated'], 'sources': entries})
 files['assets/i18n/de.json'] = dump(en)
-files['tools/i18n/state/de.json'] = dump({'catalogue': {k: h16(v) for k, v in en.items()}, 'kept': list(en.keys())})
+files['tools/i18n/state/de.json'] = dump({'catalogue': {k: h16(src(v)) for k, v in en.items()}, 'kept': list(en.keys())})
 files['translate-report.json'] = dump({'summary': 'de: 0 translated, 0 unchanged, %d kept' % len(en), 'languages': {'de': {'translated': 0, 'unchanged': 0, 'kept': len(en)}}})
 extra = {
     'tr-en': ('assets/i18n/en.json', dump(en)),
@@ -1800,6 +1803,23 @@ rc=0; [ -f "$aux/mr-body" ] && ! LC_ALL=C grep -q "$(printf '\033')" "$aux/mr-bo
 check "TR9 tr-hostile: no escape or bidi control survives into the description" "$rc"
 rc=0; [ -f "$aux/mr-body" ] && awk '$0 == "````" { f = !f; next } !f && ($0 ~ /^\// || $0 ~ /@everyone/ || $0 ~ /Closes/) { bad = 1 } END { exit bad }' "$aux/mr-body" || rc=1
 check "TR9 tr-hostile: the quick action, the mention and the closing keyword stay inside the fence" "$rc"
+
+# #192: the 404 page is written by pages.mjs from the catalogues like the language pages. In a translation whose German
+# catalogue holds the page's two keys (here every key of en.json, kept in English), the branch carries 404.html with a
+# German section and assets/notfound/words.json listing German, and the gate allows both paths (the job still exits 0).
+run_tr "$out" tr-ok dev schedule
+rcz=$rc
+rc=0; [ "$rcz" -eq 0 ] && [ -n "$trbranch" ] || rc=1
+check "TR10 translations on dev: the 404 scenario's publish exits 0 and makes its branch (exit $rcz)" "$rc"
+[ "$rc" -eq 0 ] || sed 's/^/     /' "$out"
+rc=0; [ -n "$trbranch" ] && "$realgit" diff --name-only "$basecommit" "$trbranch" | grep -qx '404.html' || rc=1
+check "TR10 the branch changes 404.html (staged after pages.mjs runs, and allowed)" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" diff --name-only "$basecommit" "$trbranch" | grep -qx 'assets/notfound/words.json' || rc=1
+check "TR10 the branch changes assets/notfound/words.json (staged, and allowed)" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:404.html" | grep -q '<section[^>]* id="de"' || rc=1
+check "TR10 404.html on the branch has the German section" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:assets/notfound/words.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if list(d)[:2]==["en","de"] else 1)' || rc=1
+check "TR10 words.json on the branch lists English, then German" "$rc"
 
 # #135 (amendments 5 and 6): publish_docs watches how far the German has fallen behind the English, from the page's own
 # stamp and the clock ($LAG_NOW when set), with no git history: the checkout is one commit, as the job's clone is.

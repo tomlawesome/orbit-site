@@ -33,7 +33,19 @@ const near = (a, b) => typeof a === "number" && Math.abs(a - b) < 1e-9;
 
 async function boot(o = {}) {
   const b = await bootInstallPage({ draw: "worker", ...o });
-  b.ww = installWorldWorker(b, fakeWorldWorkers(o.auto));
+  const host = fakeWorldWorkers(o.auto);
+  /* the code no longer asks for a `measure`, so the fake worker's own reply (retired from door-stub.mjs) never comes: a case that
+     says what a worker measured has the worker volunteer that answer after every message it is posted, and counts those sent */
+  b.answers = 0;
+  if (Array.isArray(o.auto?.measured)) {
+    const make = host.make;
+    host.make = (...a) => {
+      const w = make(...a), post = w.postMessage.bind(w);
+      w.postMessage = (m, t) => { post(m, t); if (m && m.type !== "measured" && !w.terminated) setTimeout(() => { b.answers++; w.say({ type: "measured", id: m.id, ms: o.auto.measured }); }, 0); };
+      return w;
+    };
+  }
+  b.ww = installWorldWorker(b, host);
   const { createInstall } = await import(INSTALL);
   b.install = async (id = "installpad", info = false) => {
     const pad = b.pad(id);
@@ -58,6 +70,7 @@ async function dive({ auto, flags, info } = {}) {
   const w = b.ww.first();
   if (!w) return { none: noWorker };
   const out = { prepared: s.state === "resolved" ? s.value : s.state, measures: w.of("measure").length, types: types(w), cloneErrors: w.cloneErrors };
+  out.answers = b.answers;
   out.tag = w.of("hello")[0]?.tag ?? null;
   out.part = await startPart(b, w, ring);
   out.measuresAfter = w.of("measure").length;
@@ -180,7 +193,7 @@ const codeOf = (file) => readFileSync(new URL(`../../${file}`, import.meta.url),
 {
   const rs = { silent: run("silent"), slow: run("slow"), fast: run("fast") };
   for (const [k, what] of [["silent", "never answers a `measure`"], ["slow", "answers measured [40, 80]"], ["fast", "answers measured [1, 2]"]]) {
-    chk(`M3 \`prepared\` resolves true when the worker ${what}: no hang`, rs[k], (r) => [r.prepared === true, `prepared ${show(r.prepared)}`]);
+    chk(`M3 \`prepared\` resolves true when the worker ${what}: no hang`, rs[k], (r) => [r.prepared === true && (k === "silent" ? r.answers === 0 : r.answers > 0), `prepared ${show(r.prepared)}; measured answers sent ${show(r.answers)}`]);
   }
 }
 /* M4 */

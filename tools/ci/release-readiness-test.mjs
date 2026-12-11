@@ -53,6 +53,15 @@ const withText = (text, o = {}) => checkRecord(rec({ text, ...o }));
   group("all passing: ready, results in CHECKS order, report lines");
 }
 
+// 1b. #162 SEC-6: the sign-off is an attestation, not proof of identity, so the passing message must not call the record "signed"
+{
+  const r = await run();
+  const m = byId(r, "release-record").message;
+  assert.ok(!/\bsigned\b/i.test(m), `the passing message claims "signed": ${m}`);
+  assert.ok(/sign-off/i.test(m), `the passing message does not say the record carries a sign-off: ${m}`);
+  group("the passing release-record message says sign-off, not signed (#162 SEC-6)");
+}
+
 // 2. each check failing alone
 {
   const fails = {

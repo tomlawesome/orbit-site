@@ -6,3 +6,15 @@ assets/docs-i18n/** gitlab-generated linguist-generated
 assets/i18n/*.json gitlab-generated linguist-generated
 assets/i18n/en.json -gitlab-generated -linguist-generated
 tools/i18n/state/*.json gitlab-generated linguist-generated
+# the pages tools/pages.mjs writes (#184), file by file: the root index.html is hand-written and stays unmarked
+ar/index.html gitlab-generated linguist-generated
+de/index.html gitlab-generated linguist-generated
+es/index.html gitlab-generated linguist-generated
+fr/index.html gitlab-generated linguist-generated
+id/index.html gitlab-generated linguist-generated
+ja/index.html gitlab-generated linguist-generated
+pt/index.html gitlab-generated linguist-generated
+zh-Hans/index.html gitlab-generated linguist-generated
+assets/i18n/en.js gitlab-generated linguist-generated
+# the 404 page's words (#192), written by tools/pages.mjs; 404.html itself is hand-written between its generated slots, so unmarked
+assets/notfound/words.json gitlab-generated linguist-generated

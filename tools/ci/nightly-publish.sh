@@ -908,8 +908,15 @@ main() {
       blob=$(cgit hash-object -w --no-filters -- "$scratch/pages/$l/index.html")
       cgit update-index --add --cacheinfo "100644,$blob,$l/index.html"
     done
+    # the 404 page and its words (#192) are written by the same run from the same
+    # catalogues: staged too, and allowed below
+    for f in 404.html assets/notfound/words.json; do
+      [ -f "$scratch/pages/$f" ] || continue
+      blob=$(cgit hash-object -w --no-filters -- "$scratch/pages/$f")
+      cgit update-index --add --cacheinfo "100644,$blob,$f"
+    done
     # what a translation may change, for a language it holds: its docs, its
-    # catalogue (never en.json or en.js), its state and its built page
+    # catalogue (never en.json or en.js), its state and its built page, and the 404 page with its words.json (#192)
     outside=$(cgit diff --cached --name-only "$base" | while IFS= read -r f; do
       ok=
       for l in $LANGS; do
@@ -918,6 +925,7 @@ main() {
           "assets/i18n/$l.json"|"tools/i18n/state/$l.json"|"$l/index.html") ok=1 ;;
         esac
       done
+      case $f in 404.html|assets/notfound/words.json) ok=1 ;; esac
       [ -n "$ok" ] || printf '%s\n' "$f"
     done)
   else
