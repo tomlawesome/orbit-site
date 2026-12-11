@@ -31,7 +31,7 @@ FLAGS.open = /[?&]open=late\b/.test(location.search) ? "late" : null;
    the site's own live check is on such a machine); a debug switch, nothing else grants it */
 FLAGS.gpu = /[?&]gpu=force\b/.test(location.search) ? "force" : null;
 /* ?fit=skip: the flight world's speed test is not run and the world is taken as fit, so a test on a machine with no GPU
-   checks what the flight does, not how fast the machine draws (the owner judges that on real browsers); it grants no GPU */
+   checks what the flight does, not how fast the machine draws (the owner judges that on real browsers); the drawing size is fixed at its floor (0.4), with no measure and no resize by frame time, so a tool's pictures do not depend on the runner's speed (#196); it grants no GPU */
 FLAGS.fit = /[?&]fit=skip\b/.test(location.search) ? "skip" : null;
 /* ?draw=worker|page: where the flight is drawn, whatever the door's rule says (assets/door/fitness.js: drawnAside; the
    worker is Firefox's by the rule, ADR-0004 6a.4) */

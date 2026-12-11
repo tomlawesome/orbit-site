@@ -393,6 +393,22 @@ await attempt("N1 404 with a language lacking a key", async () => {
   }
 });
 
+/* #194 ALL-S3: a language whose 404 text the translation job kept in English (its state's kept list) is left out of the page and words.json */
+await attempt("N1 404 with a kept-in-English text (#194 ALL-S3)", async () => {
+  for (const key of ["notfound-line", "notfound-link"]) {
+    const f = notfoundRoot(SETS);
+    try {
+      const put = async (lang, kept) => { const fs = await import("node:fs"); fs.mkdirSync(join(f.dir, "tools/i18n/state"), { recursive: true }); fs.writeFileSync(join(f.dir, `tools/i18n/state/${lang}.json`), JSON.stringify({ catalogue: {}, kept }) + "\n"); };
+      await put("de", [key]); await put("ja", []);
+      const r = f.run();
+      const html = f.read("404.html"), wj = JSON.parse(f.read("assets/notfound/words.json") || "{}");
+      check(`N1h ${key} kept for de: pages.mjs exits 0 (${r.text.trim().slice(0, 80)})`, r.status === 0, `exit ${r.status}`);
+      check(`N1h ${key} kept for de: de has no section, no row entry, and is not in words.json`, !/id="de"/.test(html) && !/href="#de"/.test(html) && !("de" in wj), `section ${/id="de"/.test(html)}, row ${/href="#de"/.test(html)}, words ${"de" in wj}`);
+      check(`N1h ${key} kept for de: ja (both translated, an empty kept list) is still on the page and in words.json`, /id="ja"/.test(html) && /href="#ja"/.test(html) && "ja" in wj, `section ${/id="ja"/.test(html)}, row ${/href="#ja"/.test(html)}, words ${"ja" in wj}`);
+    } finally { f.cleanup(); }
+  }
+});
+
 await attempt("N1 404 with no catalogue holding the keys", async () => {
   const langs = json("tools/i18n/languages.json");
   const f = notfoundRoot({});
@@ -948,7 +964,8 @@ await attempt("PL9 cjk space", async () => {
   check("PL9j zh-Hans: a space beside {group} or {n} is still accepted", gOk.status === 0 && nOk.status === 0, `group ${gOk.status}: ${gOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}; n ${nOk.status}: ${nOk.text.trim().slice(0, 100).replace(/\n/g, " | ")}`);
   const lib = await import(pathToFileURL(at("tools/i18n/lib.mjs")).href);
   check("PL9k a zh-Hans text with a space beside {count} is not refused (nothing fills {count})", lib.cjkSpace("共 {count} 个") === "", JSON.stringify(lib.cjkSpace("共 {count} 个")));
-  check("PL9l the word-filled set is exactly when, date, month, weekday, ask, everywhere, answers", [...lib.WORD_HOLES].sort().join() === "answers,ask,date,everywhere,month,weekday,when", [...lib.WORD_HOLES].join());
+  check("PL9l the word-filled set is exactly when, date, month, weekday, ask, everywhere, answers, link", [...lib.WORD_HOLES].sort().join() === "answers,ask,date,everywhere,link,month,weekday,when", [...lib.WORD_HOLES].join());
+  check("PL9n (#194 ALL-F1) a Chinese or Japanese text with a space beside {link} is refused naming {link}, before or after; none is accepted", lib.cjkSpace("{link} 查看") === "{link}" && lib.cjkSpace("查看 {link}") === "{link}" && lib.cjkSpace("{link}查看") === "" && lib.cjkSpace("查看{link}") === "", JSON.stringify([lib.cjkSpace("{link} 查看"), lib.cjkSpace("查看 {link}"), lib.cjkSpace("{link}查看"), lib.cjkSpace("查看{link}")]));
   const deAsk = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask}." }, ja: { [none]: "見つかりません。別の言葉か{ask}。" } }), deAsk2 = checkCats({ de: { [none]: "Nichts gefunden. Versuche ein anderes Wort oder {ask} bitte." } });
   check("PL9m de: a space beside {ask} is accepted", deAsk.status === 0 && deAsk2.status === 0, `exit ${deAsk.status}/${deAsk2.status}: ${deAsk2.text.trim().slice(0, 140).replace(/\n/g, " | ")}`);
 });

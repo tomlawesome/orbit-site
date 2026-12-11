@@ -226,8 +226,8 @@ while IFS= read -r line; do
     e283e71534d7ec5bbc8fcad8ad44317321d89c47|5a10103ca37f94141a4b02e9e11bd2c5645097f1)
       echo "   $f is Gaia's picture (CC BY-NC): delete it, or paint it with tools/galaxy-bake.cjs"; fail=1; continue ;;
   esac
-  lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
-  case "$lower" in *galaxy*.webp) ;; *) continue ;; esac
+  # any letter case, matched in the shell: a tr per tracked file was most of this section's time (#197)
+  case "$f" in *[Gg][Aa][Ll][Aa][Xx][Yy]*.[Ww][Ee][Bb][Pp]) ;; *) continue ;; esac
   case " $shipped_galaxy " in
     *" $h "*) ;;
     *) echo "   $f is not one of the two shipped galaxy pictures (blob $h): paint it with tools/galaxy-bake.cjs and update shipped_galaxy and sw.js MEDIA, or delete it"; fail=1 ;;

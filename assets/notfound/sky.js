@@ -84,7 +84,8 @@
     var rect = infall.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    side = Math.min(2048, Math.max(1, Math.round(2200 * Math.max(rect.width / 1600, rect.height / 1000) * dpr)));
+    /* at most 1024 a side: six copies are about 25 MB, not 100 at 2048, and look the same on a phone (#194 W-R3) */
+    side = Math.min(1024, Math.max(1, Math.round(2200 * Math.max(rect.width / 1600, rect.height / 1000) * dpr)));
     var n = 0;
     /* one copy per frame: six at once is a visible hang without a GPU */
     (function next() {

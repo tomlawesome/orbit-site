@@ -3103,6 +3103,10 @@ printf 'other bytes, a non-ASCII name' > "assets/img/docs/galáxia-galaxy.webp"
 galaxy_case "(gal7) a galaxy*.webp with other bytes and a non-ASCII name" 1 'assets/img/docs/galáxia-galaxy.webp'
 printf 'other bytes, upper-case name' > assets/img/docs/MILKY-GALAXY.WEBP
 galaxy_case "(gal8) a GALAXY*.WEBP with other bytes in upper case" 1 'assets/img/docs/MILKY-GALAXY.WEBP'
+printf 'other bytes, mixed-case name' > assets/img/docs/Galaxy.Webp
+galaxy_case "(gal8b) a Galaxy.Webp with other bytes in mixed case" 1 'assets/img/docs/Galaxy.Webp'
+printf 'other bytes, upper-case prefix' > assets/img/docs/GALAXY-x.webp
+galaxy_case "(gal8c) a GALAXY-x.webp with other bytes and an upper-case prefix" 1 'assets/img/docs/GALAXY-x.webp'
 if git -C "$root" cat-file -e e283e71534d7ec5bbc8fcad8ad44317321d89c47 2>/dev/null; then
   git -C "$root" cat-file blob e283e71534d7ec5bbc8fcad8ad44317321d89c47 > assets/img/docs/sky.png
   galaxy_case "(gal9) Gaia's picture under a non-galaxy name and another extension" 1 "Gaia's picture"

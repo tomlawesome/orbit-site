@@ -55,9 +55,9 @@ export const sameValue = (a, b) => (isPlural(a) && isPlural(b) ? sourceText(a) =
 /* ---- Chinese and Japanese spacing (#179) ----
    The page fills these holes with words of its own language ("51日後", "14 March 2026" in the page's script), so a space
    beside one in a Chinese or Japanese text reads as a gap in a word; so do the docs search's {ask}, {everywhere} and
-   {answers}, filled from the catalogue by pads.js (#186). {n}, {group} and holes filled with Latin text ({file}, {cost})
+   {answers} and {link}, filled from the catalogue by pads.js (#186, #194 ALL-F1: {link} is the docs-missing-link word). {n}, {group} and holes filled with Latin text ({file}, {cost})
    keep the house style of a space beside CJK text. */
-export const WORD_HOLES = ["when", "date", "month", "weekday", "ask", "everywhere", "answers"];
+export const WORD_HOLES = ["when", "date", "month", "weekday", "ask", "everywhere", "answers", "link"];
 const CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
 const HOLE = `\\{(?:${WORD_HOLES.join("|")})\\}`;
 const SPACE_AFTER = new RegExp(`(${HOLE})\\s+${CJK}`, "u"), SPACE_BEFORE = new RegExp(`${CJK}\\s+(${HOLE})`, "u");
