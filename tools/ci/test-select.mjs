@@ -38,9 +38,14 @@ const ZEROS = /^0+$/;
 
 export const loadMap = (root = ROOT) => JSON.parse(readFileSync(path.join(root, MAP_PATH), "utf8"));
 
+/* path.matchesGlob(P, G), skipped when P does not start with G's literal head, the part before any character that can
+   be special (#197): the call compiles G every time, and the test map's check makes tens of thousands of them */
+const HEAD = /^[^*?[\]{}()!+@\\]*/;
+export const globMatch = (p, g) => p.startsWith(HEAD.exec(g)[0]) && path.matchesGlob(p, g);
+
 /* the groups a path matches, in the map's order */
 export const groupsOf = (map, p) =>
-  Object.entries(map.groups || {}).filter(([, pats]) => (pats || []).some((g) => path.matchesGlob(p, g))).map(([n]) => n);
+  Object.entries(map.groups || {}).filter(([, pats]) => (pats || []).some((g) => globMatch(p, g))).map(([n]) => n);
 
 /* the tests whose own file is this path */
 export const ownTestsOf = (map, p) => Object.entries(map.tests || {}).filter(([, t]) => t.file === p).map(([n]) => n);

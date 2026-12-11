@@ -69,6 +69,19 @@ export function wordsOf(line) {
   return words;
 }
 
+/* Whether a run of letters and digits spells a banned word. Remembered per run (#197): the same runs recur all over
+   the tree, and splitting each one again was most of the lint's time. Bounded like `cached`. */
+const tokenSeen = new Map();
+const bannedToken = (token) => {
+  let hit = tokenSeen.get(token);
+  if (hit === undefined) {
+    hit = [...wordsOf(token)].some(banned);
+    if (tokenSeen.size >= 50000) tokenSeen.clear();
+    tokenSeen.set(token, hit);
+  }
+  return hit;
+};
+
 /*
  * A real login name leaks through a home-directory path. Only path segments are
  * checked, because a login can also be an ordinary first name that text
@@ -232,7 +245,7 @@ function isRangeName(text, address, end) {
 export function findings(text, { addresses = true } = {}) {
   const out = [];
   for (const m of text.matchAll(/[A-Za-z0-9]+/gu)) {
-    if ([...wordsOf(m[0])].some(banned)) out.push({ category: "word", start: m.index, end: m.index + m[0].length });
+    if (bannedToken(m[0])) out.push({ category: "word", start: m.index, end: m.index + m[0].length });
   }
   for (const m of text.matchAll(HOME_DIRECTORY)) {
     if (loginCandidates(m[1]).some(bannedLogin)) { const start = m.index + m[0].length - m[1].length; out.push({ category: "login", start, end: start + m[1].length }); }
