@@ -133,7 +133,7 @@ const homeCases = async (ctx, background) => {
     await page?.close();
     return;
   }
-  await quarantined("#191", "B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
+  await runCase("B1", "a burst of 20 resizes draws the galaxy once", async (want) => {
     await page.evaluate(() => {
       window.__galaxyDraws = 0;
       /* a draw empties #galaxy first (replaceChildren), which is one record on #galaxy itself however many draws share
