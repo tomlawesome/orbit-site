@@ -5,7 +5,7 @@
  *     move a link, never add or drop one); a built language has one. A count's wording (#179) is a plural entry, an object
  *     of CLDR plural category to such a text: where en.json has one, a catalogue has one with the categories the language
  *     needs, {n} in every form but a single-number one ("one document"); and in Chinese and Japanese no space stands between
- *     a hole the page fills with its own words ({when}, {date}, {month}, {weekday}, {count}) and CJK text. en.json itself
+ *     a hole the page fills with its own words ({when}, {date}, {month}, {weekday}, {ask}, {everywhere}, {answers}, {link}) and CJK text. en.json itself
  *     holds {n} only in plural entries, whose other form carries it. Beside each, tools/i18n/state/<lang>.json (the
  *     translation job's record, #125 stage 2) has exactly the catalogue's keys, and a key it keeps in English holds
  *     English's words. The rules are tools/i18n/lib.mjs's, which the job applies before writing

@@ -153,12 +153,13 @@ export const allLanguages = () => JSON.parse(readFileSync(join(ROOT, "tools/i18n
 export const languages = () => Object.entries(allLanguages()).filter(([, l]) => l && l.built === true).map(([k]) => k).sort();
 
 /* 404.html with its slots filled (#192), and words.json: for each built language, in languages.json order, whose catalogue
-   holds both keys as non-empty text. `cats` maps a language code to its catalogue (or null). A missing slot is an error. */
+   holds both keys as non-empty text. `cats` maps a language code to its catalogue (or null), `states` to its translation state; a language keeping either text in English is left out (#194 ALL-S3). A missing slot is an error. */
 const LIT = "#e9edf8";
-export function notfound(html, cats, all = allLanguages()) {
+export function notfound(html, cats, all = allLanguages(), states = {}) {
   const en = cats.en || {};
   const ready = Object.entries(all).filter(([k, l]) => l && l.built === true && cats[k]
-    && ["notfound-line", "notfound-link"].every((key) => typeof cats[k][key] === "string" && cats[k][key] !== ""));
+    && ["notfound-line", "notfound-link"].every((key) => typeof cats[k][key] === "string" && cats[k][key] !== ""
+      && !(Array.isArray(states[k]?.kept) && states[k].kept.includes(key)))); /* a text the job kept in English is left out (#194 ALL-S3) */
   const words = { en: { name: "English", line: en["notfound-line"], link: en["notfound-link"] } };
   const sections = [], names = [], lit = [];
   for (const [k, l] of ready) {
@@ -191,7 +192,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   for (const lang of languages()) want[`${lang}/index.html`] = build(index, JSON.parse(read(`assets/i18n/${lang}.json`)), lang);
   const cats = {};
   for (const k of ["en", ...Object.keys(allLanguages())]) { const t = read(`assets/i18n/${k}.json`); cats[k] = t ? JSON.parse(t) : null; }
-  const nf = notfound(read("404.html"), cats);
+  const states = {};
+  for (const k of Object.keys(allLanguages())) { const t = read(`tools/i18n/state/${k}.json`); try { states[k] = t ? JSON.parse(t) : null; } catch { states[k] = null; } }
+  const nf = notfound(read("404.html"), cats, allLanguages(), states);
   want["404.html"] = nf.html;
   want["assets/notfound/words.json"] = nf.words;
   let stale = 0;
