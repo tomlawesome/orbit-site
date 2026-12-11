@@ -37,6 +37,9 @@
  *       fixture catalogues holding German, Japanese and Arabic, served at the missing address): with no fragment only the English
  *       heading is visible and "English" is lit; at #de, #ja, #ar only that heading is visible and that name is lit (and the Arabic
  *       section computes right-to-left); #en shows English; clicking a name does not reload the page; no sideways scroll
+ *   B5  (#194) 404 page at 1280x260, 320x256, 640x200, 1280x120, 320x120 and 640x100: the heading, the home link and each language name can be scrolled fully into view (not clipped), and the language row is displayed
+ *   B6  (#194) control at 1280x800, 390x844 and 844x390: nothing scrolls, the words block does not overflow, all of them lie inside the viewport
+ *   B7  (#194) 404 page: every canvas.fall is at most 1024 x 1024 at 430x932 scale 3 and 1920x1080 scale 2 (control: below 1024 at 400x300 scale 1)
  *   B2  (#192) scripts on: within 5 s `.infall` has class `live` and all six canvases have a non-zero width
  *   B3  (#192) scripts off (the browser's JavaScript disabled): the same heading, link and switching work, `.infall` is not live,
  *       and no canvas is painted
@@ -476,9 +479,93 @@ const nfSwitching = async () => {
   }
 };
 
+/* ---- #194 (ALL-S1, WCAG 1.4.10 Reflow): in a very short window, or at high zoom, the heading, the home link and every name in
+   the language row can still be brought fully into view by scrolling, and the row is displayed. At ordinary sizes nothing scrolls. */
+const nfReach = (page) => page.evaluate(() => {
+  const inside = (el, top) => !!top && (top === el || el.contains(top));
+  const row = [...document.querySelectorAll('a[href^="#"]')];
+  const targets = [["heading", document.querySelector("section h1")], ["home link", document.querySelector('a[href="https://tomlawesome.github.io/orbit-site/"]')], ...row.map((a) => ["language entry " + a.getAttribute("href"), a])];
+  const out = { problems: [], rowShown: row.length > 0 };
+  for (const a of row) for (let e = a; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === "none" || c.visibility === "hidden") out.rowShown = false; }
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  for (const [name, el] of targets) {
+    if (!el) { out.problems.push(`${name}: not in the page`); continue; }
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) { out.problems.push(`${name}: has no size`); continue; }
+    if (r.top < -0.5 || r.left < -0.5 || r.bottom > vh + 0.5 || r.right > vw + 0.5) { out.problems.push(`${name}: after scrolling into view it lies at top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)}, left ${Math.round(r.left)}, right ${Math.round(r.right)} in a ${vw}x${vh} viewport`); continue; }
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!inside(el, top)) out.problems.push(`${name}: fully in the viewport but the point at its centre belongs to ${top ? top.tagName.toLowerCase() + (top.className ? "." + top.className : "") : "nothing"} (clipped or covered)`);
+  }
+  return out;
+});
+const nfReflow = async () => {
+  if (wanted("B5")) {
+    for (const [w, h] of [[1280, 260], [320, 256], [640, 200], [1280, 120], [320, 120], [640, 100]]) {
+      const o = await open({ viewport: { width: w, height: h } });
+      try {
+        await judge("B5", `(#194) 404 page at ${w}x${h}: the heading, the home link and every language name can be scrolled fully into view, and the language row is displayed`, async (want) => {
+          await nfServe(o.page);
+          await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+          await nfSettle(o.page, "");
+          const r = await nfReach(o.page);
+          want(r.rowShown, "the language row is hidden (display none or visibility hidden) or absent");
+          for (const p of r.problems) want(false, p);
+        });
+      } finally { await o.ctx.close(); }
+    }
+  }
+  if (wanted("B6")) {
+    for (const [w, h] of [[1280, 800], [390, 844], [844, 390]]) {
+      const o = await open({ viewport: { width: w, height: h } });
+      try {
+        await judge("B6", `(#194) 404 page at ${w}x${h}: nothing scrolls, everything is in the viewport`, async (want) => {
+          await nfServe(o.page);
+          await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+          await nfSettle(o.page, "");
+          const s = await o.page.evaluate(() => {
+            const words = document.querySelector("section h1")?.closest("section")?.parentElement;
+            const vh = window.innerHeight, vw = document.documentElement.clientWidth;
+            const scrollers = [...document.querySelectorAll("*")].filter((e) => e.scrollTop > 0).length;
+            const outside = [];
+            for (const [n, el] of [["heading", document.querySelector("section h1")], ["home link", document.querySelector('a[href="https://tomlawesome.github.io/orbit-site/"]')], ...[...document.querySelectorAll('a[href^="#"]')].map((a) => ["language entry " + a.getAttribute("href"), a])]) {
+              if (!el) { outside.push(n + " absent"); continue; }
+              const r = el.getBoundingClientRect();
+              if (r.top < -0.5 || r.left < -0.5 || r.bottom > vh + 0.5 || r.right > vw + 0.5) outside.push(`${n} at top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)}, left ${Math.round(r.left)}, right ${Math.round(r.right)}`);
+            }
+            return { over: words ? words.scrollHeight - words.clientHeight : null, page: document.documentElement.scrollHeight - document.documentElement.clientHeight, scrollers, outside, vw, vh };
+          });
+          want(s.over !== null && s.over <= 1, `the words block overflows its box by ${s.over}px (it needs to scroll); want at most 1`);
+          want(s.page <= 1, `the page scrolls vertically by ${s.page}px; want none`);
+          want(s.scrollers === 0, `${s.scrollers} element(s) are scrolled`);
+          want(s.outside.length === 0, `outside the ${s.vw}x${s.vh} viewport without scrolling: ${s.outside.join("; ")}`);
+        });
+      } finally { await o.ctx.close(); }
+    }
+  }
+};
+
 const nfDrawn = () => document.querySelector(".infall")?.classList.contains("live");
 const nfPainted = () => [...document.querySelectorAll("canvas")].filter((c) => { const x = c.getContext("2d"); if (!x) return true; return x.getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0); }).length;
 const nfLive = async () => {
+  if (wanted("B7")) {
+    /* #194 W-R3: each falling-star canvas is at most 1024 square on every screen; the limit is not what sizes it on a small window */
+    for (const [w, h, dpr, big] of [[430, 932, 3, true], [1920, 1080, 2, true], [400, 300, 1, false]]) {
+      const o = await open({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+      try {
+        await judge("B7", `(#194) 404 page at ${w}x${h} at device scale ${dpr}: ${big ? "every canvas.fall is at most 1024 by 1024 pixels" : "control: the canvases still follow the window, below 1024"}`, async (want) => {
+          await nfServe(o.page);
+          await o.page.goto(`${SITE}${NF_URL}`, { waitUntil: "load" });
+          want(await until(() => o.page.evaluate(nfDrawn), (v) => v, 5000, 100), "`.infall` did not get the class live within 5 s");
+          const c = await o.page.evaluate(() => [...document.querySelectorAll("canvas.fall")].map((e) => [e.width, e.height]));
+          want(c.length > 0, "no canvas.fall in the page");
+          want(c.every(([a, b]) => a > 0 && b > 0), `a canvas.fall has no size: ${JSON.stringify(c)}`);
+          if (big) want(c.every(([a, b]) => a <= 1024 && b <= 1024), `canvas.fall sizes ${JSON.stringify(c)}; want each at most 1024 by 1024`);
+          else want(c.every(([a, b]) => a < 1024 && b < 1024), `canvas.fall sizes ${JSON.stringify(c)}; want each below 1024 (sizes follow the window)`);
+        });
+      } finally { await o.ctx.close(); }
+    }
+  }
   if (wanted("B2")) {
     const o = await open();
     try {
@@ -622,6 +709,7 @@ try {
   await noOutsideRequests();
   await fontsAreOurs();
   await nfSwitching();
+  await nfReflow();
   await nfLive();
   await p0();
   await fallback();

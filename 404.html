@@ -74,11 +74,16 @@
 
     /* the words, then round 2's language row. One block standing on the bottom edge, so a longer
        language grows upward and nothing in it can collide. */
-    .words{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom, 0px) + 5.2vh);z-index:3;
-      display:grid;justify-items:center;text-align:center;padding:0 var(--gutter)}
+    .words{--lift:5.2vh;position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom, 0px) + var(--lift));z-index:3;
+      display:grid;justify-items:center;text-align:center;padding:0 var(--gutter);
+      /* in a very short window or at high zoom the block scrolls rather than being cut off at the top (#194 ALL-S1) */
+      max-height:calc(100vh - env(safe-area-inset-bottom, 0px) - var(--lift));
+      max-height:calc(100dvh - env(safe-area-inset-bottom, 0px) - var(--lift));overflow-y:auto}
     section{display:grid;justify-items:center}
     .l{display:none}
     .l:target{display:grid}
+    /* a browser without :has() (Firefox before 121, Safari before 15.4) shows the chosen translation beside the
+       English: accepted, no fallback (#194 W-R1) */
     .words:has(.l:target) .en{display:none}
     h1{margin:0;font:500 14px/1.4 var(--display);letter-spacing:.14em;color:var(--ink-mid);text-wrap:balance}
     section p{margin:22px 0 0;font:11px/1.4 var(--mono);letter-spacing:.14em}
@@ -116,7 +121,7 @@
         width:calc(1600 * var(--kw));height:calc(1000 * var(--kw))}
       .fall,.first{top:calc(var(--cy) - 50 * var(--kw) - var(--band) / 2)}
       .vignette{display:none}
-      .words{bottom:calc(env(safe-area-inset-bottom, 0px) + 22px)}
+      .words{--lift:22px}
       h1{font-size:.9375rem;letter-spacing:.04em}
       section p{margin-top:18px;font-size:.8125rem;letter-spacing:.1em}
       section a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;
