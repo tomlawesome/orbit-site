@@ -20,6 +20,8 @@
  *
  *   sizeskip     skip, slow frames (50 ms a draw)    no chore tagged "measure" is ever queued; the canvas is
  *                                                    round(W x 0.4) wide at the start and after 40 or more slow frames
+ *   sizeskipfast skip, fast frames (under 13 ms)     the 40-frame rule would want 0.4 x 1.08 = 0.432, so a resize
+ *                                                    (a 432 wide canvas, after a 1 s delay) would show: none does
  *   sizecontrol  no skip, fast frames                a chore tagged "measure" is queued (the control)
  */
 import { spawnSync } from "node:child_process";
@@ -32,8 +34,9 @@ const CASES = {
   noforce: { fit: "skip" },
   sizeskip: { gpu: "force", fit: "skip" },
   sizecontrol: { gpu: "force" },
+  sizeskipfast: { gpu: "force", fit: "skip" },
 };
-const FLIGHT = new Set(["sizeskip", "sizecontrol"]);
+const FLIGHT = new Set(["sizeskip", "sizecontrol", "sizeskipfast"]);
 
 if (process.argv[2] === "--child") {
   const name = process.argv[3];
@@ -46,7 +49,8 @@ if (process.argv[2] === "--child") {
     set: () => true,
     apply: () => any(),
   });
-  const slow = () => { if (name !== "sizecontrol") skew += 50; };
+  let draws = 0;
+  const slow = () => { draws++; if (name !== "sizecontrol" && name !== "sizeskipfast") skew += 50; };
   const glBase = {
     RGBA: 1, UNSIGNED_BYTE: 2, RENDERER: 0x1f01,
     isContextLost: () => false,
@@ -128,11 +132,12 @@ if (process.argv[2] === "--child") {
       const start = widths.slice();
       frames = 0;
       j.fly(door.UP, { on: {} });
-      for (let i = 0; i < 400 && frames < 60; i++) await sleep(25);
-      await sleep(2500);                         /* the 1 s the resize would be scheduled for, and more */
+      for (let i = 0; i < 400 && frames < 200 || draws < 400; i++) await sleep(25);
+      j.reset();                                 /* the flight ends: a resize waits for the drawing to stop (400 ms), after its 1 s delay */
+      await sleep(2500);
       look();
       clearInterval(timer);
-      out.queuedTags = [...queued]; out.widths = widths.slice(); out.frames = frames; out.skewed = skew;
+      out.queuedTags = [...queued]; out.widths = widths.slice(); out.frames = frames; out.skewed = skew; out.draws = draws;
       out.W = globalThis.innerWidth * Math.min(globalThis.devicePixelRatio || 1, 2);
       out.start = start;
       process.stdout.write("RESULT " + JSON.stringify(out) + "\n");
@@ -142,7 +147,7 @@ if (process.argv[2] === "--child") {
     await Promise.race([door.quiet(), sleep(6000)]);
     await sleep(300);
     out.verdicts = lines.filter((l) => /flight world:/.test(l));
-    out.skewed = skew;
+    out.skewed = skew; out.draws = draws;
   } catch (e) { out.error = String(e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e); }
   process.stdout.write("RESULT " + JSON.stringify(out) + "\n");
   process.exit(0);
@@ -178,17 +183,22 @@ check("fit skip without force on a software renderer: still refused",
 
 /* #196: the drawing size does not follow machine speed under fit "skip" */
 const want = (r) => Math.round(r.W * 0.4);
-const sizes = (r) => `W ${r.W}, want ${want(r)}, widths at the start ${JSON.stringify(r.start)}, after the flight ${JSON.stringify(r.widths)}, ${r.frames} frames, clock moved ${r.skewed} ms, chores seen ${JSON.stringify(r.queuedTags)}`;
+const sizes = (r) => `W ${r.W}, want ${want(r)}, widths at the start ${JSON.stringify(r.start)}, after the flight ${JSON.stringify(r.widths)}, ${r.frames} frames, clock moved ${r.skewed} ms, ${r.draws} draw calls, chores seen ${JSON.stringify(r.queuedTags)}`;
 const sizeskip = run("sizeskip");
 check("size skip (fit skip, slow frames): no chore tagged \"measure\" is ever queued",
   !sizeskip.error && sizeskip.warmed === true && (sizeskip.queuedTags || []).length > 0 && !sizeskip.queuedTags.includes("measure"), sizes(sizeskip));
 check("size skip: the drawing canvas is round(W x 0.4) wide at the start",
   !sizeskip.error && (sizeskip.start || []).length > 0 && sizeskip.start.every((w) => w === want(sizeskip)), sizes(sizeskip));
 check("size skip: after 40 or more slow frames it is still round(W x 0.4) wide, never another width",
-  !sizeskip.error && sizeskip.skewed >= 40 * 50 && sizeskip.frames >= 40 && (sizeskip.widths || []).length > 0 && sizeskip.widths.every((w) => w === want(sizeskip)), sizes(sizeskip));
+  !sizeskip.error && sizeskip.draws >= 400 && sizeskip.frames >= 200 && (sizeskip.widths || []).length > 0 && sizeskip.widths.every((w) => w === want(sizeskip)), sizes(sizeskip));
 
 const sizecontrol = run("sizecontrol");
 check("size control (no fit skip): a chore tagged \"measure\" is still queued",
   !sizecontrol.error && sizecontrol.warmed === true && (sizecontrol.queuedTags || []).includes("measure"), sizes(sizecontrol));
+
+/* slow frames cannot show a resize (0.4 x 0.82 is clamped back to 0.4): fast ones would, were the rule not switched off */
+const fast = run("sizeskipfast");
+check("size skip, fast frames: after 40 or more frames and the 1 s resize delay the canvas is still round(W x 0.4) wide",
+  !fast.error && fast.skewed === 0 && fast.draws >= 400 && fast.frames >= 200 && (fast.widths || []).length > 0 && fast.widths.every((w) => w === want(fast)), sizes(fast));
 
 process.exit(failed ? 1 : 0);
