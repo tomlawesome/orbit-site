@@ -336,5 +336,7 @@
   "inbox-reading-note": "O Orbit está lendo o documento — ele vai aparecer para revisão quando terminar",
   "inbox-from": "Uma mensagem de {date}",
   "inbox-too-large": "grande demais · O anexo era maior do que o Orbit consegue armazenar. Você pode adicionar o item por conta própria e anexar o arquivo em Documents (Documentos).",
-  "inbox-unreadable": "nenhum documento legível · A mensagem não trazia nenhum documento que o Orbit consiga ler (PDFs funcionam melhor). Nada foi guardado."
+  "inbox-unreadable": "nenhum documento legível · A mensagem não trazia nenhum documento que o Orbit consiga ler (PDFs funcionam melhor). Nada foi guardado.",
+  "notfound-line": "Esta página caiu em um poço gravitacional.",
+  "notfound-link": "traçar uma rota de volta para o início"
 }
