@@ -26,7 +26,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(here, "test-select.mjs");
@@ -414,5 +414,38 @@ try {
   check("the test ran to the end", false, String(e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e));
 } finally {
   for (const d of scratch) rmSync(d, { recursive: true, force: true });
+}
+
+/* M   globMatch(p, g) (#197) is exactly Node's path.matchesGlob(p, g): every tracked path against every pattern of the
+ *     real map, and a table of awkward patterns against awkward paths. A throw counts as an answer: both must throw. */
+{
+  const { default: nodePath } = await import("node:path");
+  const { globMatch } = await import(pathToFileURL(SCRIPT).href);
+  const outcome = (f) => { try { return String(f()); } catch { return "throws"; } };
+  const differ = (paths, patterns) => {
+    const bad = [];
+    for (const p of paths) for (const g of patterns) {
+      const got = outcome(() => globMatch(p, g));
+      const want = outcome(() => nodePath.matchesGlob(p, g));
+      if (got !== want) bad.push(`${JSON.stringify(p)} ~ ${JSON.stringify(g)}: got ${got}, want ${want}`);
+    }
+    return bad;
+  };
+  check("M0 globMatch is exported as a function", typeof globMatch === "function", typeof globMatch);
+  if (typeof globMatch === "function") {
+    const tracked = spawnSync("git", ["ls-files"], { cwd: join(here, "..", ".."), encoding: "utf8" });
+    const files = tracked.status === 0 ? tracked.stdout.split("\n").filter(Boolean) : [];
+    const patterns = Object.values(JSON.parse(readFileSync(REAL_MAP, "utf8")).groups || {}).flat();
+    const bad = differ(files, patterns);
+    check(`M1 every tracked path (${files.length}) against every real-map pattern (${patterns.length}) agrees with matchesGlob`, files.length > 0 && patterns.length > 0 && bad.length === 0, bad.slice(0, 3).join(" | ") || "no paths or patterns");
+    const paths = ["a", "a/b", ".x", "a/.b/c", "x.md", "dir/x.md", "a!b", "a(b)", "a+b", "a@b/c", "a[b]", "a/c", "b/c", "ab", "b", "a/b/c", "a/x.md", "a?b", "a!b/c", "a\\[b]", "a\\!b", "a/", ""];
+    const edge = ["*", "**", "?", "[", "{", "!", "*.md", "**/x.md", "**/*.md", "?b", "[ab]", "{a,b}", "{a,x.md}", "{a", "}a", "!(a)", "a/!(b)", "!(a)/b", "+(a|b)", "@(a)/c", "@(a|b)", "?(a)", "*(a)", "a{,/b}", "a{,/b}/c", "a[b]", "a\\[b]", "a\\!b", "a\\\\b", "a?b", "a(b)", "a+b", "a/**", "a/**/b", "**/a", "a/*", "a/.b/*", ".x", ".*", "a**", "a/", "a//b", "[!a]", "[^a]", "[a-c]", "[[]", "[]]", "!a", "a!b", "(a)", "a|b", "a@b/*"];
+    const bad2 = differ(paths, edge);
+    check(`M2 ${edge.length} awkward patterns against ${paths.length} awkward paths agree with matchesGlob`, bad2.length === 0, `${bad2.length} differ: ` + bad2.slice(0, 4).join(" | "));
+    for (const [pp, gg] of [["a", "a/**"], ["a", "*"], ["a/b", "**"], ["x.md", "**/x.md"], ["dir/x.md", "**/x.md"], ["a/c", "@(a)/c"], ["a/b", "a/!(b)"], ["a", "a{,/b}"], ["a/b", "a{,/b}"], ["a[b]", "a\\[b]"], ["a!b", "a\\!b"]]) {
+      const bad3 = differ([pp], [gg]);
+      check(`M3 globMatch(${JSON.stringify(pp)}, ${JSON.stringify(gg)}) agrees with matchesGlob`, bad3.length === 0, bad3[0]);
+    }
+  }
 }
 process.exit(failed ? 1 : 0);
