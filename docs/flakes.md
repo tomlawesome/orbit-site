@@ -49,12 +49,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 
 - 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
 
-## site-browser B1 [#191](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/191), Firefox and Chromium: "a burst of 20 resizes draws the galaxy once"
-
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:firefox 1/2 job 61241 · failed; passed when re-run on the same code
-- 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 1/2 job 63591 · failed; passed when re-run on the same code (job 63617)
-- 2026-12-02 · translate-20261202-0350 · !211 pipeline 6232 live:chromium 3/3 job 75353 · failed once (not gating in Chromium); the change was translations only
-
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
 - 2026-11-25 · 0e80520f · local `sh tools/ci/node-tests.sh` on a loaded host (load about 49) · flight-2 done 894 ms after the held chore, the others within 136 ms; passed when re-run on the same code
@@ -66,3 +60,21 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## Runner too slow preparing a container: the 5-minute scans time out (host)
 
 - 2026-12-08 · 42760909 · !222 pipeline 6782, scan:gitleaks (job 81130) and private-details (job 81128) · both reached their 5-minute limit while the runner was preparing the container, before scanning; passed when re-run on the same code (jobs 81167, 81168)
+
+## draw-pixels P1d [#196](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/196), Chromium: "descend() at 1800: pixel for pixel"
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 3/3 job 81719 · 985,917 of 1,024,000 pixels differ: the same moment, the worker's picture drawn at a lower resolution than the page's; P1d passed on the same code in job 81666 and again in job 81772
+
+## freeze 11, Chromium: "journey.later: descend() before then drops it"
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 3/3 job 81666 · the descent did not reach its farewell within 60 s (watched 63.7 s; it takes about 41 s on a quiet runner); runner load about 40; passed on the same code in jobs 81719 and 81772
+
+## docs-sky-portrait-live, Chromium: "the run's deadline (900 s) passed"
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 1/3 job 81664 · every case run had passed when the 900 s deadline stopped the run; runner load about 40; passed on the same code in job 81718
+
+## lint:test runs past its one-hour job limit on a busy runner [#197](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/197), [ai/agent-infra#170](https://gitlab.tomlawson.io/ai/agent-infra/-/issues/170) (host)
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 lint:test job 81652 · stopped at 60 minutes, no case failed before the stop; passed on retry (job 81717, 54 minutes)
+- 2026-12-08 · 52914f84 · !229 pipeline 6871 lint:test job 81821 · stopped at 60 minutes, one second after its last case passed
+- 2026-12-08 · 52914f84 · !229 pipeline 6871 lint:test job 81916 · stopped at 60 minutes, no case failed; passed on retry once the runner was quiet (job 82048, 51 minutes)
