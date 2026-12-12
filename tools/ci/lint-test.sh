@@ -3132,7 +3132,7 @@ langs_built() {
 # menu check is the implementation's to name; the refusal must name the menu and the language.
 menu_case() {
   node -e '
-    const fs = require("fs"); let t = fs.readFileSync("index.html", "utf8"); const n = process.argv[2] === "drop"
+    const fs = require("fs"); let t = fs.readFileSync("index.html", "utf8"); const n = process.argv[1] === "drop"
       ? t.replace(/<li><a data-lang="ja"[^]*?<\/a><\/li>/, "")
       : t.replace("</ul></nav>", "<li><a href=\"./\" data-lang=\"xx\" hreflang=\"xx\" lang=\"xx\">XX · Test</a></li></ul></nav>");
     if (n === t) process.exit(1); fs.writeFileSync("index.html", n);
@@ -3196,7 +3196,7 @@ git reset -q --hard HEAD~1
 allow_case() {
   node -e '
     const fs = require("fs"); const f = ".private-details-allow.toml"; const t = fs.readFileSync(f, "utf8");
-    const n = t.replace(/\^\(de\|[^)]*\)\/index/, (m) => process.argv[2] === "drop" ? m.replace("|ar", "") : m.replace(")/index", "|ko)/index"));
+    const n = t.replace(/\^\(de\|[^)]*\)\/index/, (m) => process.argv[1] === "drop" ? m.replace("|ar", "") : m.replace(")/index", "|ko)/index"));
     if (n === t) process.exit(1); fs.writeFileSync(f, n);
   ' "$2" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
   commit_all "$1"
