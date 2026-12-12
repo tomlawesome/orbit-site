@@ -335,6 +335,24 @@ for (const [k, v] of Object.entries(doc)) {
 // resolved that way and judged by its name. Fails closed: an extends target
 // that is missing, an extends cycle, or a !reference that does not resolve is
 // refused, since the environment it would give cannot be judged.
+// The variables the three snippets' job_rule read (dev-landing, catchup-check, batch-intake); the snippets cannot
+// be seen from here, so the names are listed. When workflow:rules is read nothing has set them, so a value there came
+// from outside, and the first rule must refuse such a pipeline (audit SEC-1, #194).
+const SNIPPET_VARS = ["DEV_LANDING", "CATCHUP_CHECK", "BATCH_INTAKE"];
+{
+  const rules = isObj(doc.workflow) ? doc.workflow.rules : undefined;
+  const r = Array.isArray(rules) ? rules[0] : undefined;
+  const why = (m) => bad(`.gitlab-ci.yml: workflow: the first rule must refuse a pipeline holding ${SNIPPET_VARS.join(", ")} (if: ${SNIPPET_VARS.map((v) => "$" + v).join(" || ")}, when: never); ${m}`);
+  const at = Array.isArray(rules) ? rules.findIndex((x) => isObj(x) && typeof x.if === "string" && /\$(DEV_LANDING|CATCHUP_CHECK|BATCH_INTAKE)\b/.test(x.if) && x.when === "never") : -1;
+  if (!isObj(r) || Object.hasOwn(r, "!reference")) why(at > 0 ? "it is not first" : "it is missing, or the first entry is a !reference");
+  else {
+    const names = typeof r.if === "string" ? r.if.trim().split(/\s*\|\|\s*/) : [];
+    const terms = names.map((t) => /^\$([A-Z_]+)$/.exec(t)?.[1]);
+    if (typeof r.if !== "string" || terms.some((t) => t === undefined)) why("its if must be only bare $NAME terms joined by ||");
+    else if (SNIPPET_VARS.some((v) => !terms.includes(v)) || terms.some((t) => !SNIPPET_VARS.includes(t))) why("its if must name exactly those three variables, one is missing or extra");
+    else if (r.when !== "never") why("it must have when: never");
+  }
+}
 const GLOBAL = new Set(["default", "workflow", "variables", "stages", "include", "spec"]);
 const merge = (a, b) => {
   if (!isObj(a) || !isObj(b)) return b;
