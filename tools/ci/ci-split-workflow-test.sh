@@ -25,6 +25,7 @@
 #   sh tools/ci/ci-split-workflow-test.sh   run from anywhere inside the repository
 #
 # Works on a scratch copy of the current commit, so the checkout is untouched.
+# shellcheck disable=SC2016 # the single quotes in this file hold JavaScript for node and CI rule text, where the $ is literal
 set -eu
 
 root=$(git rev-parse --show-toplevel)
