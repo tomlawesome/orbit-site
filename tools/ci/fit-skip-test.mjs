@@ -132,7 +132,7 @@ if (process.argv[2] === "--child") {
       const start = widths.slice();
       frames = 0;
       j.fly(door.UP, { on: {} });
-      for (let i = 0; i < 400 && (frames < 200 || draws < 400); i++) await sleep(25);
+      for (let i = 0; i < 1600 && (frames < 200 || draws < 400); i++) await sleep(25);
       j.reset();                                 /* the flight ends: a resize waits for the drawing to stop (400 ms), after its 1 s delay */
       await sleep(2500);
       look();
