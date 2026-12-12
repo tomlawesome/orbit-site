@@ -3161,13 +3161,15 @@ lang_fault() {
     handler) node -e 'const fs = require("fs"); const f = process.argv[1]; const t = fs.readFileSync(f, "utf8"); const n = t.replace(/<a data-lang=/, "<a onclick=\"void 0\" data-lang="); if (n === t) process.exit(1); fs.writeFileSync(f, n)' "$2/index.html" ;;
     policy) node -e 'const fs = require("fs"); const f = process.argv[1]; const t = fs.readFileSync(f, "utf8"); const n = t.replace(/(script-src )/, "$1\x27unsafe-inline\x27 "); if (n === t) process.exit(1); fs.writeFileSync(f, n)' "$2/index.html" ;;
     load) plant x "$2/index.html" '<script src="https://cdn.example.invalid/x.js"></script>' ;;
+    ref) plant x "$2/index.html" '<script src="orbit-missing-199.js"></script>' ;;
+    gaia) plant x "$2/index.html" '<p>Picture credit: Gaia DPAC</p>' ;;
   esac
 }
 lang_case() {
   lang_fault "$2" "$3" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
   commit_all "$1"
   lint_to_out "$4"
-  if [ "$rc" -eq 1 ] && grep "$3/index.html" "$out" | grep -q "$5"; then
+  if [ "$rc" -eq 1 ] && grep "$3/index.html" "$out" | grep -q -- "$5"; then
     echo "ok   $1 fails"
   else
     echo "FAIL $1 fails (exit $rc, want 1 with a line naming $3/index.html and \"$5\")"
@@ -3211,6 +3213,17 @@ allow_case() {
 }
 allow_case "(la1) a built language (ar) missing from the allowlist entry" drop ar
 allow_case "(la2) a language that is not built (ko) in the allowlist entry" add ko
+
+# Cases (lr0)-(lr2) and (lg0)-(lg2), #199: the local src/href check (refs section) and the Gaia licence check (milkyway
+# section) judge every built language's page, not index.html and de/index.html alone. Each fault is planted by hand in one
+# page and the case runs the one section that judges it; the refusal must be the whole line for that page. (lr0) and (lg0)
+# are the controls: the same fault in de/index.html, which both checks already cover.
+lang_case "(lr0) a missing local script in de/index.html (control)" ref de refs "-> orbit-missing-199.js is missing"
+lang_case "(lr1) a missing local script in ja/index.html" ref ja refs "-> orbit-missing-199.js is missing"
+lang_case "(lr2) a missing local script in ar/index.html" ref ar refs "-> orbit-missing-199.js is missing"
+lang_case "(lg0) a Gaia mention in de/index.html (control)" gaia de milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
+lang_case "(lg1) a Gaia mention in fr/index.html" gaia fr milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
+lang_case "(lg2) a Gaia mention in zh-Hans/index.html" gaia zh-Hans milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
 
 rm -f "$cspjs"
 
