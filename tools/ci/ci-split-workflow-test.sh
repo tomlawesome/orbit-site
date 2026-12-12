@@ -14,9 +14,13 @@
 #   w3  the rule moved to second place: refused
 #   w4  the rule naming only two of the three variables, one case per missing name: refused
 #   w5  the rule with when: always, with no when, or with when: manual: refused
+#   w6  the rule with one more key (changes:, exists: or variables:, which narrow or alter when it applies): refused
+#   w7  the condition altered: && in place of one ||, a == test on one name, a fourth name: refused
+#       (w7a, the first entry being a !reference, is w2: removing the rule leaves the snippet reference first)
 #
-# The rule is not in the committed file until the check is built, so w1-w5 insert it first and plant each fault on
-# that copy. Each w2-w5 case commits the copy and runs only the ci-split section.
+# The helper strips any rule naming the three variables, then inserts the wanted rule first, so the cases hold in
+# both states: with the rule already committed (as now) it replaces it, and without it it adds it. Each fault is
+# planted on that copy. Each w2-w7 case commits the copy and runs only the ci-split section.
 #
 #   sh tools/ci/ci-split-workflow-test.sh   run from anywhere inside the repository
 #
@@ -54,7 +58,7 @@ commit_all() {
 # first(y, rule) puts rule at the head of the list; second(y, rule) puts it after the first entry.
 wf_js='
   const VARS = ["DEV_LANDING", "CATCHUP_CHECK", "BATCH_INTAKE"];
-  const rule = (cond, when) => "    - if: " + cond + (when ? "\n      when: " + when : "") + "\n";
+  const rule = (cond, when, extra) => "    - if: " + cond + (when ? "\n      when: " + when : "") + (extra ? "\n      " + extra : "") + "\n";
   const ALL = VARS.map((v) => "$" + v).join(" || ");
   const wf = (y, f) => {
     const m = /\nworkflow:\n(?:[ \t#].*\n|\n)*/.exec(y);
@@ -136,6 +140,18 @@ wf_case "w5b: the refusing rule with no when" fail '
   y = first(y, rule(ALL, ""));'
 wf_case "w5c: the refusing rule with when: manual" fail '
   y = first(y, rule(ALL, "manual"));'
+wf_case "w6a: the refusing rule with a changes: key" fail '
+  y = first(y, rule(ALL, "never", "changes: [\"**/*.md\"]"));'
+wf_case "w6b: the refusing rule with an exists: key" fail '
+  y = first(y, rule(ALL, "never", "exists: [\"README.md\"]"));'
+wf_case "w6c: the refusing rule with a variables: key" fail '
+  y = first(y, rule(ALL, "never", "variables: {X: \"1\"}"));'
+wf_case "w7b: && in place of one ||" fail '
+  y = first(y, rule("$DEV_LANDING && $CATCHUP_CHECK || $BATCH_INTAKE", "never"));'
+wf_case "w7c: a == test on one name" fail '
+  y = first(y, rule("$DEV_LANDING == \"true\" || $CATCHUP_CHECK || $BATCH_INTAKE", "never"));'
+wf_case "w7d: a fourth name added" fail '
+  y = first(y, rule(ALL + " || $OTHER", "never"));'
 
 rm -f "$out"
 exit "$failed"
