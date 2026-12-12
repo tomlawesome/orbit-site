@@ -58,7 +58,11 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # first: a push to `dev` makes the landing pipeline (ai/agent-infra#113)
+    # Nothing has set these three yet, so a value here came from outside the file (a pipeline started by hand):
+    # refused, rather than run with the test jobs they drop (audit SEC-1, #194). Keep it first.
+    - if: $DEV_LANDING || $CATCHUP_CHECK || $BATCH_INTAKE
+      when: never
+    # a push to `dev` makes the landing pipeline (ai/agent-infra#113)
     - !reference [.dev-landing, workflow_rules]
     - !reference [.catchup-check, workflow_rules]
     - !reference [.batch-intake, workflow_rules]
@@ -176,6 +180,7 @@ lint:
     - sh tools/ci/lint-sections-test.sh
     - sh tools/ci/lint-types-test.sh
     - sh tools/ci/lint-parse-test.sh
+    - sh tools/ci/ci-split-workflow-test.sh
     - sh tools/ci/journey-local-test.sh
     - sh tools/ci/coverage-fetch-test.sh
     - sh tools/ci/coverage-run-test.sh
