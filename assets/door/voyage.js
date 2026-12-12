@@ -1521,7 +1521,8 @@ export function createVoyage(under, { restFor }) {
   /* the fitness test, run only with the tab shown (quietFitness). Under the host's flag `fit: "skip"` (a tool that draws
      pictures on software GL) no frame is timed and nothing waits for quiet: the world is taken as fit in a chore, looked
      at again inside it (the tab can be hidden between the first look and the chore's turn); hidden then, it waits and
-     asks again */
+     asks again. It also fixes the drawing size at its floor (0.4), with no measure and no resize by frame time, so a
+     tool's pictures do not depend on the runner's speed (#196) */
   /** @param {string} tag @returns {Promise<Verdict>} */
   const fitWhenShown = async (tag) => {
     if (flag("fit") !== "skip") return quietFitness(tag);
@@ -1626,7 +1627,7 @@ export function createVoyage(under, { restFor }) {
         .then(() => judge("flight"));
       /* the measure is never hurried, and nothing waits on it: a flight that comes first is drawn as it is (and a world
          taken down meanwhile, its verdict's wait ended by stop(), queues none: its rest would hold the queue for nothing) */
-      warming.then(() => (gone ? undefined : chore(calibrate, 200, "measure")));
+      if (!fixed) warming.then(() => (gone ? undefined : chore(calibrate, 200, "measure")));
     }
     return warming;
   }
@@ -1776,7 +1777,7 @@ export function createVoyage(under, { restFor }) {
   /* then the measure: a few whole frames at the heaviest point of the flight (the nebula, the streaks at full speed),
      timed, and the drawing's size chosen so a frame takes about 11 ms here; the galaxy's own drawing in proportion */
   function calibrate() {
-    if (!ok || !fit || page.hidden() || (lastDraw && performance.now() - lastDraw < 5000)) return;
+    if (fixed || !ok || !fit || page.hidden() || (lastDraw && performance.now() - lastDraw < 5000)) return;
     if (W < 2) { const screen = page.size(); resize(screen.W, screen.H); }
     const st = { t: 1900, v: 1, K: 7.4, vp: [W / 2, -0.55 * H], rmax: Math.hypot(W, H) * 1.55, tint: [1, 0.8, 0.4],
       progress: 0.4, world: null, bloom: 0, tu: 1900, star: true, dt: 0 };
@@ -1797,8 +1798,10 @@ export function createVoyage(under, { restFor }) {
   let sunTex = null;
 
   const cam = doorCamera();
-  /* gq: the galaxy's own drawing size, as a part of the frame's (measured in calibrate, so it costs about 5 ms) */
-  let W = 1, H = 1, part = 0.75, hdr = /** @type {Target | null} */ (null), chain = /** @type {Target[]} */ ([]), frames = /** @type {number[]} */ ([]), CW = 0, CH = 0, lastDraw = 0, galT = /** @type {Target | null} */ (null), gq = 0.45;
+  /* gq: the galaxy's own drawing size, as a part of the frame's (measured in calibrate, so it costs about 5 ms).
+     Under the host's flag `fit: "skip"` the size is fixed at its floor (part 0.4, gq 0.34) from the start (#196) */
+  const fixed = flag("fit") === "skip";
+  let W = 1, H = 1, part = fixed ? 0.4 : 0.75, hdr = /** @type {Target | null} */ (null), chain = /** @type {Target[]} */ ([]), frames = /** @type {number[]} */ ([]), CW = 0, CH = 0, lastDraw = 0, galT = /** @type {Target | null} */ (null), gq = fixed ? 0.34 : 0.45;
   /* the galaxy's stars, put on the GPU once (warm) */
   let starVao = /** @type {WebGLVertexArrayObject | null} */ (null), starN = 0, starBufs = /** @type {WebGLBuffer[]} */ ([]);
   /* the point they were made for, and whether the screen has since turned to another (resize): stale stars are remade
@@ -1876,7 +1879,7 @@ export function createVoyage(under, { restFor }) {
     if (s.dt) { frames.push(s.dt); if (frames.length === 40) {
       const avg = frames.slice(5).reduce((a, b) => a + b, 0) / 35;
       const next = avg > 26 ? Math.max(0.4, part * 0.82) : avg < 13 ? Math.min(0.9, part * 1.08) : part;
-      if (Math.abs(next - part) > 0.02) setTimeout(function later() {
+      if (!fixed && Math.abs(next - part) > 0.02) setTimeout(function later() {
         if (performance.now() - lastDraw < 400) { setTimeout(later, 1000); return; }
         part = next; resize(W, H);
       }, 1000);

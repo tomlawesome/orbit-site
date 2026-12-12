@@ -32,11 +32,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 - 2026-10-23 · 9e6311b · pipeline 2935, lint (job 38943) and lint:test (job 38944) · both stopped `runner_interrupted` at the same second (12:37:33 UTC), mid-test; passed on retry
 - 2026-11-21 · d4f224fe · !160 pipeline 5121, lint:test job 61231 · "execution took longer than 1h0m0s" (job_execution_timeout); retried as job 61476, which passed
 
-## draw-pixels P1a, Chromium: "fly(UP) at 2600: the worker's picture is the page's, pixel for pixel"
-
-- 2026-11-08 · 00fa35be · pipeline 3802 live:chromium 3/3 job 48251 · 997,225 of 1,024,000 pixels differ between draw=page and draw=worker; P1b in the same run 0 differ; passed 3 of 3 on the same code with journey-local.sh, Chromium, agent host
-- 2026-11-10 · 14f919ea · journey-local.sh earth-look draw-pixels, Chromium, agent host (load average about 49) · this time P1b ("demoFlight with two named households at 1500"): 997,701 of 1,024,000 pixels differ between draw=page and draw=worker; P1a in the same run 0 differ; passed 2 of 2 straight after on the same code
-
 ## door-lows L1, Chromium: "a lost context gives the door its Earth and limb pictures back"
 
 - 2026-11-10 · 16b2cc87 · journey-local.sh door-lows, Chromium, agent host under heavy load · first run ran past a 190 s limit, second failed L1 ("canvas shows 0.365 of its box"), third passed on the same code; not run on the base (e97ceba2)
@@ -44,16 +39,6 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## journey, Firefox: console.error NS_BINDING_ABORTED from the driver's own worker script
 
 - 2026-11-21 · 407cdcab · pipeline 5074 live:firefox 1/2 job 60756 · every step passed; the run failed on `console.error: [JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/content/content/WorkerMain.js" line: 6}]`, logged by Playwright's Firefox driver rather than at a site address, with no failed site request; the same journey passed in Firefox on pipelines 5048 and 5062. Console errors now carry the step's name, so the next sighting names the step
-
-## draw-pixels P1b, Chromium: "demoFlight with two named households at 1500: pixel for pixel"
-
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:chromium 3/3 job 61245 · failed in the same job (61245) as a freeze 5 failure (its heading is gone since #165: "the count sees the readying" saw 7 non-soft chores, wants 8); passed when re-run on the same code
-
-## site-browser B1 [#191](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/191), Firefox and Chromium: "a burst of 20 resizes draws the galaxy once"
-
-- 2026-11-21 · d4f224fe · !160 pipeline 5121 live:firefox 1/2 job 61241 · failed; passed when re-run on the same code
-- 2026-11-24 · 1f756060 · !175 pipeline 5296 live:firefox 1/2 job 63591 · failed; passed when re-run on the same code (job 63617)
-- 2026-12-02 · translate-20261202-0350 · !211 pipeline 6232 live:chromium 3/3 job 75353 · failed once (not gating in Chromium); the change was translations only
 
 ## hurry, node: "control: hurryChores([flight, docs]) once: the docs and second flight chores are done at once"
 
@@ -66,3 +51,17 @@ A fixed flake's heading comes off with the fix; its issue, if any, and git histo
 ## Runner too slow preparing a container: the 5-minute scans time out (host)
 
 - 2026-12-08 · 42760909 · !222 pipeline 6782, scan:gitleaks (job 81130) and private-details (job 81128) · both reached their 5-minute limit while the runner was preparing the container, before scanning; passed when re-run on the same code (jobs 81167, 81168)
+
+## freeze 11, Chromium: "journey.later: descend() before then drops it"
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 3/3 job 81666 · the descent did not reach its farewell within 60 s (watched 63.7 s; it takes about 41 s on a quiet runner); runner load about 40; passed on the same code in jobs 81719 and 81772
+
+## docs-sky-portrait-live, Chromium: "the run's deadline (900 s) passed"
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 live:chromium 1/3 job 81664 · every case run had passed when the 900 s deadline stopped the run; runner load about 40; passed on the same code in job 81718
+
+## lint:test runs past its one-hour job limit on a busy runner [#197](https://gitlab.tomlawson.io/ai/orbit-site/-/issues/197), [ai/agent-infra#170](https://gitlab.tomlawson.io/ai/agent-infra/-/issues/170) (host)
+
+- 2026-12-08 · a28e23c0 · !228 pipeline 6846 lint:test job 81652 · stopped at 60 minutes, no case failed before the stop; passed on retry (job 81717, 54 minutes)
+- 2026-12-08 · 52914f84 · !229 pipeline 6871 lint:test job 81821 · stopped at 60 minutes, one second after its last case passed
+- 2026-12-08 · 52914f84 · !229 pipeline 6871 lint:test job 81916 · stopped at 60 minutes, no case failed; passed on retry once the runner was quiet (job 82048, 51 minutes)
