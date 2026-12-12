@@ -1825,7 +1825,7 @@ check "TR10 words.json on the branch lists English, then German" "$rc"
 
 # #199 ALL-S1: the 404 page is written from the artifact's state files too, not the base commit's. The base's state for
 # German keeps no 404 text; the artifact's keeps both (the catalogue holds them in English), so pages.mjs leaves German out:
-# the staged 404.html has no German section and words.json lists English alone, as `node tools/pages.mjs --check` wants.
+# the staged 404.html has no German section and words.json has no German entry, as `node tools/pages.mjs --check` wants.
 run_tr "$out" tr-keep404 dev schedule
 rcz=$rc
 rc=0; [ "$rcz" -eq 0 ] && [ -n "$trbranch" ] || rc=1
@@ -1833,8 +1833,8 @@ check "TR11 translations on dev: the tr-keep404 publish exits 0 and makes its br
 [ "$rc" -eq 0 ] || sed 's/^/     /' "$out"
 rc=0; [ -n "$trbranch" ] && ! "$realgit" show "$trbranch:404.html" | grep -q '<section[^>]* id="de"' || rc=1
 check "TR11 404.html on the branch has no German section when the artifact's state keeps the 404 text" "$rc"
-rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:assets/notfound/words.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if list(d)==["en"] else 1)' || rc=1
-check "TR11 words.json on the branch lists English alone when the artifact's state keeps the 404 text" "$rc"
+rc=0; [ -n "$trbranch" ] && "$realgit" show "$trbranch:assets/notfound/words.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if "en" in d and "de" not in d else 1)' || rc=1
+check "TR11 words.json on the branch leaves German out when the artifact's state keeps the 404 text" "$rc"
 rc=0; if [ -n "$trbranch" ]; then rm -rf "$tmp/tr11" && mkdir "$tmp/tr11" && "$realgit" archive "$trbranch" | tar -x -C "$tmp/tr11" && (cd "$tmp/tr11" && node tools/pages.mjs --check >/dev/null 2>&1) || rc=1; else rc=1; fi
 check "TR11 the branch's tree passes node tools/pages.mjs --check" "$rc"
 

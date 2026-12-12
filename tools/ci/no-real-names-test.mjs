@@ -623,7 +623,7 @@ function scratch({ mainRefs, staleRefs = [], news = [], checkoutMain = false, ol
     const out = String(r.stdout) + String(r.stderr);
     return { status: r.status, out, lines: String(r.stdout).split("\n").filter((l) => /^ {3}\S/u.test(l)).map((l) => l.trim()) };
   };
-  return { git, run, ids, done: () => rmSync(root, { recursive: true, force: true }) };
+  return { git, run, ids, dir, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 const about = (r, id, kind) => r.lines.filter((l) => l.startsWith(id.slice(0, 7)) && l.slice(l.indexOf(" ") + 1).startsWith(kind));
 const touches = (r, id) => r.lines.filter((l) => l.startsWith(id.slice(0, 7)));
@@ -689,6 +689,28 @@ try {
       check("#167: a bad message on a new commit exits 1", r.status === 1, `exit ${r.status}`);
       check("#167: a clean author on a new commit with a bad message is not reported as an author", about(r, t.ids.n0, "author").length === 0 && about(r, t.ids.n0, "committer").length === 0, JSON.stringify(r.lines));
     } finally { t.done(); }
+  }
+
+  // a shallow clone cannot see the whole history: refused, never passed; the same content in a full clone is not
+  {
+    const t = scratch({ mainRefs: ["refs/heads/main"], oldWho: cleanWho, news: [["Tidy the page", cleanWho]] });
+    const clones = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "names-shallow-"));
+    try {
+      const url = `file://${t.dir}`;
+      const cloneRun = (name, depth) => {
+        const dest = join(clones, name);
+        execFileSync("git", ["-c", "core.hooksPath=/dev/null", "clone", "-q", ...depth, url, dest], { env: cleanEnv(), stdio: "pipe" });
+        const r = spawnSync(process.execPath, [join(dest, "tools/ci/no-real-names.mjs")], { cwd: dest, env: { ...cleanEnv(), ...banEnv }, encoding: "utf8" });
+        return { status: r.status, out: String(r.stdout) + String(r.stderr) };
+      };
+      const shallow = cloneRun("shallow", ["--depth", "1"]);
+      check("a shallow clone: the guard exits non-zero", shallow.status === 1, `exit ${shallow.status}: ${shallow.out}`);
+      check("a shallow clone: the guard says the clone is shallow and the history must be fetched", /^no-real-names: the clone is shallow\b.*fetch the whole history/mu.test(shallow.out), shallow.out);
+      check("a shallow clone: the guard does not print the ok verdict", !/no-real-names: ok/u.test(shallow.out), shallow.out);
+      const full = cloneRun("full", []);
+      check("a full clone of the same content: the guard is not refused as shallow", !/clone is shallow/u.test(full.out), full.out);
+      check("a full clone of the same content: the guard exits 0 with the ok verdict", full.status === 0 && /^no-real-names: ok/mu.test(full.out), `exit ${full.status}: ${full.out}`);
+    } finally { rmSync(clones, { recursive: true, force: true }); t.done(); }
   }
 
   // no main anywhere: fail closed with a clear message, never pass
