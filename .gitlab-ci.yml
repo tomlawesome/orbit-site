@@ -27,10 +27,10 @@ include:
   # decision 60a). ci-split refuses either rule on those three jobs. Commits
   # the tags name:
   - project: ai/agent-infra
-    ref: 03499313d89b421212af02db3735662397eebfb3 # catchup-check/v2
+    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3 # catchup-check/v4
     file: scripts/catchup-check/ci-template.yml
   - project: ai/agent-infra
-    ref: 063b5b95a96b139b0a858bb009466456a19e5674 # batch-intake/v1
+    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3 # batch-intake/v2
     file: scripts/batch-intake/ci-template.yml
   # A push to `dev`, the merge landing, runs the fast checks only: scan:gitleaks
   # and private-details, which see the merge commit GitLab writes and no merge
@@ -38,7 +38,7 @@ include:
   # Every other job that a push could start takes the snippet's job_rule; the
   # schedule-only jobs cannot match a push. Pinned to the commit the tag names:
   - project: ai/agent-infra
-    ref: 1dca70057bd93f68ded22c6b159f315c987c1663 # dev-landing/v1
+    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3 # dev-landing/v2
     file: scripts/dev-landing/ci-template.yml
 
 stages:

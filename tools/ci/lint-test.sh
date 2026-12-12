@@ -1450,8 +1450,8 @@ inc_case() {
 }
 inc_two="  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_three="  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-# dev-landing at the commit the tag dev-landing/v1 names, as the committed file pins it
-inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+# dev-landing at the commit the tag dev-landing/v2 names, as the committed file pins it
+inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3\n"
 inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check, batch-intake and dev-landing, full shas) pass" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p178: an include from another project" refuse "  - project: ai/other\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p179: an include of another file in ai/agent-infra" refuse "  - project: ai/agent-infra\n    file: scripts/other.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
@@ -1485,7 +1485,7 @@ inc_case "p206: the allowed entry with file under a parent path" refuse "  - pro
 inc_case "p207: the allowed entry with a ref that has trailing text" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567 extra\n"
 inc_case "p208: the four allowed entries" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p209: private-details, catchup-check and dev-landing only, while the file references .batch-intake" refuse "$inc_pass$inc_two$inc_four" "the include of scripts/batch-intake/ci-template.yml is not there"
-inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v2\n"
+inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v4\n"
 inc_case "p211: a batch-intake entry with a 39-character sha" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef0123456\n"
 inc_case "p212: a batch-intake entry from another project" refuse "$inc_pass  - project: ai/other\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two$inc_three$inc_four"
@@ -1494,10 +1494,10 @@ inc_case "p215: another file in ai/agent-infra beside the allowed four" refuse "
 inc_case "p216: a snippet entry beside a local entry" refuse "$inc_pass$inc_two  - local: other.yml\n"
 # the !reference lines point at the snippets' hidden keys, which live in the included files
 # the dev-landing entry (ai/agent-infra#113): allowed at a full commit, once, as the fourth entry and no more
-inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v1\n"
+inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v2\n"
 inc_case "p275: the dev-landing entry at a branch as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: primary\n"
 inc_case "p276: a fifth entry, dev-landing twice" refuse "$inc_pass$inc_two$inc_three$inc_four$inc_four"
-inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3\n"
 inc_case "p278: the other three without dev-landing, while the file references .dev-landing" refuse "$inc_pass$inc_two$inc_three" "the include of scripts/dev-landing/ci-template.yml is not there"
 split_case "p279: a !reference to .dev-landing-check, which this check does not resolve" $ci "dev-landing-check" '
   y = y.replace("    - !reference [.dev-landing, job_rule]\n", "    - !reference [.dev-landing-check, rules]\n");'
