@@ -893,6 +893,8 @@ main() {
     for l in $LANGS; do
       cgit rm -r -q --cached --ignore-unmatch -- "assets/docs-i18n/$l"
       cp "$art/assets/i18n/$l.json" "$scratch/pages/assets/i18n/$l.json"
+      # the new state too: pages.mjs leaves a language off the 404 page while its 404 text is kept in English
+      cp "$art/tools/i18n/state/$l.json" "$scratch/pages/tools/i18n/state/$l.json"
       for f in "$art/assets/docs-i18n/$l"/*.json "$art/assets/i18n/$l.json" "$art/tools/i18n/state/$l.json"; do
         blob=$(cgit hash-object -w --no-filters -- "$f")
         cgit update-index --add --cacheinfo "100644,$blob,${f#"$art"/}"
