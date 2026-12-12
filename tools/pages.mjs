@@ -193,7 +193,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const cats = {};
   for (const k of ["en", ...Object.keys(allLanguages())]) { const t = read(`assets/i18n/${k}.json`); cats[k] = t ? JSON.parse(t) : null; }
   const states = {};
-  for (const k of Object.keys(allLanguages())) { const t = read(`tools/i18n/state/${k}.json`); try { states[k] = t ? JSON.parse(t) : null; } catch { states[k] = null; } }
+  /* a state file that is absent reads as nothing kept; one that exists but is not JSON, an empty one included, is an error naming it (#199 ALL-R1) */
+  for (const k of Object.keys(allLanguages())) {
+    const t = read(`tools/i18n/state/${k}.json`);
+    try { states[k] = t === null ? null : JSON.parse(t); } catch (e) { console.error(`   tools/i18n/state/${k}.json is not valid JSON: ${e.message}`); process.exit(1); }
+  }
   const nf = notfound(read("404.html"), cats, allLanguages(), states);
   want["404.html"] = nf.html;
   want["assets/notfound/words.json"] = nf.words;

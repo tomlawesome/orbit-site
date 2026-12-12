@@ -1084,4 +1084,38 @@ await attempt("R6 arabic pending", async () => {
 });
 for (const d of lawDirs182) rmSync(d, { recursive: true, force: true });
 
+/* ---- #199 ALL-R1 (thirteenth audit): a state file that exists but is not JSON is an error, never "nothing kept" ----
+ *   R7a  tools/i18n/state/de.json holding text that is not JSON: `node tools/pages.mjs` and `node tools/pages.mjs --check`
+ *        each exit non-zero and name tools/i18n/state/de.json (it must not read as an empty kept list and build the page)
+ *   R7b  no state file at all (the fixture has none): both still exit 0, as before
+ *   R7c  a valid state file: both still exit 0
+ *   R7d  a state file that exists but is empty (zero bytes) is not JSON either: both exit non-zero naming it
+ */
+await attempt("R7 an unreadable state file (#199 ALL-R1)", async () => {
+  const fs = await import("node:fs");
+  const stateAt = (f, v) => { fs.mkdirSync(join(f.dir, "tools/i18n/state"), { recursive: true }); fs.writeFileSync(join(f.dir, "tools/i18n/state/de.json"), v); };
+  const f = notfoundRoot(SETS);
+  try {
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7b ${shown}: no state file exits 0`, r.status === 0, `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, JSON.stringify({ catalogue: {}, kept: [] }) + "\n");
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7c ${shown}: a valid state file exits 0`, r.status === 0, `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, '{"catalogue": {}, "kept": ["notfound-line"');
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7a ${shown}: a state file that is not JSON exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, '');
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7d ${shown}: a state file that is empty exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+  } finally { f.cleanup(); }
+});
+
 process.exit(failed ? 1 : 0);

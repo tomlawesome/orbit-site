@@ -329,7 +329,10 @@ fi
 
 if on csp; then
 echo "== the pages carry a Content-Security-Policy that covers what they run"
-# GitHub Pages sends no headers, so index.html, de/index.html, 404.html and install.html each carry the policy as a
+# Also here, because they read the same list of built languages: the language menu in index.html and the language
+# list restated in .private-details-allow.toml must each name exactly the built languages.
+# GitHub Pages sends no headers, so index.html, each built language's page (the list in
+# tools/i18n/languages.json), 404.html and install.html each carry the policy as a
 # <meta http-equiv="Content-Security-Policy">. A meta covers only what follows it, so it comes first in <head>, before
 # any script, link or style. Scripts run only from the site and the page's own inline scripts, each allowed by its
 # sha256 in script-src: no 'unsafe-inline' or 'unsafe-eval' for scripts, object-src 'none', base-uri 'self', and no
@@ -342,8 +345,25 @@ node - <<'CSP_EOF' || fail=1
 const fs = require("fs");
 const crypto = require("crypto");
 const bad = (m) => { console.log(`   ${m}`); process.exitCode = 1; };
+// every built language's page is judged, the list read from tools/i18n/languages.json, never written here (#186, #199)
+const all = JSON.parse(fs.readFileSync("tools/i18n/languages.json", "utf8"));
+const built = Object.keys(all).filter((k) => all[k] && all[k].built === true);
+// the language menu in index.html has one link for English and one for each built language, no more and no fewer
+const nav = (fs.readFileSync("index.html", "utf8").match(/<nav class="langs"[\s\S]*?<\/nav>/) || [""])[0];
+const menu = [...nav.matchAll(/\sdata-lang="([^"]+)"/g)].map((m) => m[1]);
+for (const l of ["en", ...built]) if (!menu.includes(l)) bad(`index.html: the language menu has no entry for ${l}, a built language in tools/i18n/languages.json`);
+for (const l of new Set(menu)) if (l !== "en" && !built.includes(l)) bad(`index.html: the language menu has an entry for ${l}, which is not a built language in tools/i18n/languages.json`);
+if (menu.length !== new Set(menu).size) bad(`index.html: the language menu lists a language more than once`);
+// the allowlist entry that restates the built languages (the alternation before /index\.html) names exactly those
+const alt = fs.readFileSync(".private-details-allow.toml", "utf8").match(/\^\(([^)]*)\)\/index\\\.html\$/);
+if (!alt) bad(".private-details-allow.toml: no entry of the form ^(de|fr|...)/index\\.html$ found to check against the built languages");
+else {
+  const named = alt[1].split("|");
+  for (const l of built) if (!named.includes(l)) bad(`.private-details-allow.toml: the language alternation lacks ${l}, a built language in tools/i18n/languages.json`);
+  for (const l of named) if (!built.includes(l)) bad(`.private-details-allow.toml: the language alternation names ${l}, which is not a built language in tools/i18n/languages.json`);
+}
 const hash = (t) => "\x27sha256-" + crypto.createHash("sha256").update(t, "utf8").digest("base64") + "\x27";
-for (const page of ["index.html", "de/index.html", "404.html", "install.html"]) {
+for (const page of ["index.html", ...built.map((l) => `${l}/index.html`), "404.html", "install.html"]) {
   const raw = fs.readFileSync(page, "utf8");
   // comments set aside, but keeping every offset, so a tag named in a comment is not read as a tag
   const text = raw.replace(/<!--[\s\S]*?-->/g, (c) => " ".repeat(c.length));
@@ -446,7 +466,8 @@ const code = (f, t) => {
     if (new RegExp(`(?<![\\w$])${v}\\s*=\\s*document\\s*\\.\\s*createElement\\(\\s*["'\`]link["'\`]`).test(t) || new RegExp(`(?<![\\w$.])${v}\\s*\\.\\s*(rel|as)\\s*=`).test(t)) say(f, "a <link>'s href", m[3]);
   }
 };
-for (const f of ["index.html", "de/index.html", "404.html", "install.html", ...list("tests", /\.html$/)]) {
+const builtLangs = Object.entries(JSON.parse(fs.readFileSync("tools/i18n/languages.json", "utf8"))).filter(([, l]) => l && l.built === true).map(([k]) => k);
+for (const f of ["index.html", ...builtLangs.map((l) => `${l}/index.html`), "404.html", "install.html", ...list("tests", /\.html$/)]) {
   const t = blank(fs.readFileSync(f, "utf8"), /<!--[\s\S]*?-->/g);
   tags(f, t);
   css(f, [...t.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>|\sstyle\s*=\s*"([^"]*)"|\sstyle\s*=\s*'([^']*)'/gi)].map((m) => m[1] ?? m[2] ?? m[3] ?? "").join("\n"), false);
