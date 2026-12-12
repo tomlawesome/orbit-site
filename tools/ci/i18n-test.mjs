@@ -1089,6 +1089,7 @@ for (const d of lawDirs182) rmSync(d, { recursive: true, force: true });
  *        each exit non-zero and name tools/i18n/state/de.json (it must not read as an empty kept list and build the page)
  *   R7b  no state file at all (the fixture has none): both still exit 0, as before
  *   R7c  a valid state file: both still exit 0
+ *   R7d  a state file that exists but is empty (zero bytes) is not JSON either: both exit non-zero naming it
  */
 await attempt("R7 an unreadable state file (#199 ALL-R1)", async () => {
   const fs = await import("node:fs");
@@ -1108,6 +1109,11 @@ await attempt("R7 an unreadable state file (#199 ALL-R1)", async () => {
     for (const args of [[], ["--check"]]) {
       const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
       check(`R7a ${shown}: a state file that is not JSON exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, '');
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7d ${shown}: a state file that is empty exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
     }
   } finally { f.cleanup(); }
 });

@@ -3128,8 +3128,7 @@ langs_built() {
 }
 # Cases (lm1)-(lm2), ALL-F4: the language menu in index.html (the <nav class="langs"> list) has a link for each built
 # language, no more and no fewer. The pages are rebuilt from index.html (node tools/pages.mjs) after the edit, so the
-# case is judged by the menu check, not by a stale generated page. The whole lint runs, as the section that holds the
-# menu check is the implementation's to name; the refusal must name the menu and the language.
+# case is judged by the menu check, not by a stale generated page. The checks live in the csp section, which alone runs; the refusal must name the menu and the language.
 menu_case() {
   node -e '
     const fs = require("fs"); let t = fs.readFileSync("index.html", "utf8"); const n = process.argv[1] === "drop"
@@ -3139,7 +3138,7 @@ menu_case() {
   ' "$2" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
   node tools/pages.mjs > /dev/null
   commit_all "$1"
-  lint_to_out
+  lint_to_out csp
   if [ "$rc" -eq 1 ] && grep -i 'menu' "$out" | grep -q "$3"; then
     echo "ok   $1 fails"
   else
@@ -3168,26 +3167,26 @@ lang_case() {
   lang_fault "$2" "$3" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
   commit_all "$1"
   lint_to_out "$4"
-  if [ "$rc" -eq 1 ] && grep -q "$3/index.html" "$out"; then
+  if [ "$rc" -eq 1 ] && grep "$3/index.html" "$out" | grep -q "$5"; then
     echo "ok   $1 fails"
   else
-    echo "FAIL $1 fails (exit $rc, want 1 naming $3/index.html)"
+    echo "FAIL $1 fails (exit $rc, want 1 with a line naming $3/index.html and \"$5\")"
     sed 's/^/     /' "$out"
     failed=1
   fi
   git reset -q --hard HEAD~1
 }
-lang_case "(lp0) an inline handler in de/index.html (control)" handler de csp
-lang_case "(lp1) an outside script load in ja/index.html" load ja loads
-lang_case "(lp2) a changed policy meta (script-src 'unsafe-inline') in ja/index.html" policy ja csp
+lang_case "(lp0) an inline handler in de/index.html (control)" handler de csp "inline event handler"
+lang_case "(lp1) an outside script load in ja/index.html" load ja loads "loads "
+lang_case "(lp2) a changed policy meta (script-src 'unsafe-inline') in ja/index.html" policy ja csp "unsafe-inline"
 for l in $(langs_built); do
-  lang_case "(lp3) an inline handler in $l/index.html" handler "$l" csp
+  lang_case "(lp3) an inline handler in $l/index.html" handler "$l" csp "inline event handler"
 done
 # (lp4) a language added to the list later: the same fault in its page is refused, named from the list
 node -e 'const fs = require("fs"); const f = "tools/i18n/languages.json"; const l = JSON.parse(fs.readFileSync(f, "utf8")); l.xx = { ...l.ja, name: "Test", english: "Test" }; fs.writeFileSync(f, JSON.stringify(l, null, 1) + "\n")'
 cp -R ja xx
 commit_all "(lp4) a language xx added to the list, its page a copy of ja"
-lang_case "(lp4) an inline handler in the page of a language added to the list (xx)" handler xx csp
+lang_case "(lp4) an inline handler in the page of a language added to the list (xx)" handler xx csp "inline event handler"
 git reset -q --hard HEAD~1
 
 # Cases (la1)-(la2), ALL-F1: the allowlist entry in .private-details-allow.toml for each language's install page
@@ -3200,7 +3199,7 @@ allow_case() {
     if (n === t) process.exit(1); fs.writeFileSync(f, n);
   ' "$2" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
   commit_all "$1"
-  lint_to_out
+  lint_to_out csp
   if [ "$rc" -eq 1 ] && grep '\.private-details-allow\.toml' "$out" | grep -qw "$3"; then
     echo "ok   $1 fails"
   else
