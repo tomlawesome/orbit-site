@@ -327,5 +327,7 @@
   "inbox-reading-note": "Orbit sedang membaca dokumennya — pesan ini akan muncul untuk kamu tinjau setelah selesai",
   "inbox-from": "Pesan tertanggal {date}",
   "inbox-too-large": "terlalu besar · Lampirannya lebih besar dari yang bisa disimpan Orbit. Kamu bisa menambahkan item sendiri lalu melampirkan file-nya dari Documents (Dokumen).",
-  "inbox-unreadable": "tidak ada dokumen yang bisa dibaca · Pesan ini tidak berisi dokumen yang bisa dibaca Orbit (PDF paling cocok). Tidak ada yang disimpan."
+  "inbox-unreadable": "tidak ada dokumen yang bisa dibaca · Pesan ini tidak berisi dokumen yang bisa dibaca Orbit (PDF paling cocok). Tidak ada yang disimpan.",
+  "notfound-line": "Halaman ini jatuh ke dalam sumur gravitasi.",
+  "notfound-link": "tentukan rute pulang"
 }
