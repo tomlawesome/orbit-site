@@ -328,13 +328,6 @@ for (const [k, v] of Object.entries(doc)) {
   }
 }
 
-// A job can also inherit a scoped environment without naming it (#52): by
-// `extends` (a name or a list, followed recursively, later parents and then the
-// job's own keys winning, mappings deep-merged as GitLab does) or by
-// `!reference [job, ..., environment]`. Each top-level key's environment is
-// resolved that way and judged by its name. Fails closed: an extends target
-// that is missing, an extends cycle, or a !reference that does not resolve is
-// refused, since the environment it would give cannot be judged.
 // The variables the three snippets' job_rule read (dev-landing, catchup-check, batch-intake); the snippets cannot
 // be seen from here, so the names are listed. When workflow:rules is read nothing has set them, so a value there came
 // from outside, and the first rule must refuse such a pipeline (audit SEC-1, #194).
@@ -351,8 +344,16 @@ const SNIPPET_VARS = ["DEV_LANDING", "CATCHUP_CHECK", "BATCH_INTAKE"];
     if (typeof r.if !== "string" || terms.some((t) => t === undefined)) why("its if must be only bare $NAME terms joined by ||");
     else if (SNIPPET_VARS.some((v) => !terms.includes(v)) || terms.some((t) => !SNIPPET_VARS.includes(t))) why("its if must name exactly those three variables, one is missing or extra");
     else if (r.when !== "never") why("it must have when: never");
+    else if (Object.keys(r).some((k) => k !== "if" && k !== "when")) why("it may hold only if and when: another key (changes, exists, ...) would narrow it");
   }
 }
+// A job can also inherit a scoped environment without naming it (#52): by
+// `extends` (a name or a list, followed recursively, later parents and then the
+// job's own keys winning, mappings deep-merged as GitLab does) or by
+// `!reference [job, ..., environment]`. Each top-level key's environment is
+// resolved that way and judged by its name. Fails closed: an extends target
+// that is missing, an extends cycle, or a !reference that does not resolve is
+// refused, since the environment it would give cannot be judged.
 const GLOBAL = new Set(["default", "workflow", "variables", "stages", "include", "spec"]);
 const merge = (a, b) => {
   if (!isObj(a) || !isObj(b)) return b;
