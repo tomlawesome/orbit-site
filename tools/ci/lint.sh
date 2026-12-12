@@ -329,7 +329,10 @@ fi
 
 if on csp; then
 echo "== the pages carry a Content-Security-Policy that covers what they run"
-# GitHub Pages sends no headers, so index.html, each built language's page (the list in tools/i18n/languages.json), 404.html and install.html each carry the policy as a
+# Also here, because they read the same list of built languages: the language menu in index.html and the language
+# list restated in .private-details-allow.toml must each name exactly the built languages.
+# GitHub Pages sends no headers, so index.html, each built language's page (the list in
+# tools/i18n/languages.json), 404.html and install.html each carry the policy as a
 # <meta http-equiv="Content-Security-Policy">. A meta covers only what follows it, so it comes first in <head>, before
 # any script, link or style. Scripts run only from the site and the page's own inline scripts, each allowed by its
 # sha256 in script-src: no 'unsafe-inline' or 'unsafe-eval' for scripts, object-src 'none', base-uri 'self', and no
