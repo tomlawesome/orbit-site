@@ -19,6 +19,13 @@ done
 chosen=" $* "
 on() { [ "$chosen" = "  " ] || case "$chosen" in *" $1 "*) ;; *) false ;; esac; }
 
+# every built language's page, one per line, the list read from tools/i18n/languages.json and never written here
+# (#186, #199); a list that cannot be read fails the section that asked for it
+lang_pages() {
+  node -e 'const a = JSON.parse(require("fs").readFileSync("tools/i18n/languages.json", "utf8"));
+    for (const k of Object.keys(a)) if (a[k] && a[k].built === true) console.log(k + "/index.html");'
+}
+
 if on parse; then
 echo "== modules parse"
 # one Node for every file, not one or two per file (#67): V8 parses each without
@@ -42,7 +49,9 @@ fi
 
 if on refs; then
 echo "== every local src/href in the pages exists"
-for page in index.html de/index.html install.html 404.html tests/index.html; do
+pages=$(lang_pages) || { echo "   tools/i18n/languages.json could not be read"; fail=1; pages=; }
+# shellcheck disable=SC2086 # one page per word: a language code holds no space
+for page in index.html $pages install.html 404.html tests/index.html; do
   grep -o -E '(src|href)="[^"#?:]+"' "$page" | sed -E 's/^[a-z]+="//; s/"$//' | sort -u | while read -r ref; do
     case "$ref" in /*|data:*) continue ;; esac
     [ -e "$(dirname "$page")/$ref" ] || { echo "   $page -> $ref is missing"; exit 1; }
@@ -235,7 +244,9 @@ while IFS= read -r line; do
 done < "$gal_list"
 rm -f "$gal_list"
 [ ! -e tools/galaxy.py ] || { echo "   tools/galaxy.py must be deleted"; fail=1; }
-for f in index.html de/index.html 404.html install.html README.md LICENSE; do
+pages=$(lang_pages) || { echo "   tools/i18n/languages.json could not be read"; fail=1; pages=; }
+# shellcheck disable=SC2086 # one page per word: a language code holds no space
+for f in index.html $pages 404.html install.html README.md LICENSE; do
   if grep -q -i -E 'gaia|CC BY-NC 3\.0 IGO|by-nc/3\.0/igo' "$f"; then
     echo "   $f still mentions Gaia or its CC BY-NC 3.0 IGO licence"; fail=1
   fi
