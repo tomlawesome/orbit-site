@@ -586,8 +586,13 @@ const landings = async (prefix) => {
   await step(`a docs diagram draws${prefix ? " (preview)" : ""}`, async () => {
     await page.goto(SITE + prefix + "#docs/overview", { waitUntil: "load" });
     await page.locator("#docspad").waitFor({ state: "visible", timeout: 60000 });
-    try { await page.locator("#docspad figure[data-mermaid] svg").first().waitFor({ state: "attached", timeout: 30000 }); }
-    catch { throw new Error("the docs diagram (figure[data-mermaid]) never drew an svg within 30s"); }
+    /* a diagram draws only as it nears the view (#201), so the step goes to it as a reader would */
+    const figure = page.locator("#docspad figure[data-mermaid]").first();
+    try { await figure.waitFor({ state: "attached", timeout: 30000 }); }
+    catch { throw new Error("the overview page shows no diagram: no figure[data-mermaid] in the docs reader within 30s"); }
+    await figure.scrollIntoViewIfNeeded({ timeout: 10000 });
+    try { await figure.locator("svg").first().waitFor({ state: "attached", timeout: 30000 }); }
+    catch { throw new Error("the docs diagram (figure[data-mermaid]) never drew an svg within 30s of coming into view"); }
   });
   /* Back pressed in mid-flight is honoured: the door's planet is clicked and
      Back follows on the next frame, before the flight can land. */
