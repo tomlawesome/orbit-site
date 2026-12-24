@@ -15,6 +15,10 @@
  *   S3  the search.json request fails: title search works, the next keystroke asks again, and then body text is found.
  *   S4  today's files (index with text): body text is searched and search.json is never requested.
  *   S5  a language whose index is new and which has no search.json (its answer is 404) reads the English file.
+ *   S6  search.json requests that never answer: after 15 seconds the request counts as failed, so the next keystroke
+ *       sends a second one, and when that is answered a body-text word lists its section; no second request goes out
+ *       before the 15 seconds are up. The wait is in real time (a faked page clock would also stop the frames the
+ *       other cases wait on, and the limit may not be driven by the page's timers).
  *
  *   PLAYWRIGHT_ROOT=<playwright package dir> BROWSER=chromium|firefox node tools/ci/docs-light-test.mjs
  *
@@ -338,6 +342,46 @@ const searchCases = async () => {
       want(await has(page, BODY.href), `the section with "${BODY.word}" in its text was not listed from the English file`);
       want(english === 1, `the English search.json was requested ${english} times, want once`);
       want(!page.errors.length, `page error: ${page.errors[0]}`);
+      await page.close();
+    } finally { await ctx.close(); }
+  });
+
+  await runCase("S6", "a search.json that never answers: failed after 15 s, the next keystroke asks again", async (want) => {
+    const ctx = await context();
+    try {
+      const page = await open(ctx);
+      let tries = 0, first = 0, release = () => {};
+      const held = new Promise((ok) => { release = ok; });
+      await newLayout(page, async (route) => {
+        tries++;
+        if (tries === 1) { first = Date.now(); await held; return route.abort().catch(() => {}); }
+        return json(route, searchFile());
+      });
+      await docsOpen(page);
+      await entriesDrawn(page);
+      await box(page).focus();
+      await until(async () => tries, (n) => n >= 1, LIMIT);
+      want(tries === 1, `control: the first search.json request was not seen (${tries})`);
+      if (tries !== 1) { release(); return; }
+      const at = (ms) => sleep(Math.max(0, first + ms - Date.now()));
+      /* inside the limit, keystrokes ask for nothing more */
+      await at(4000);
+      await box(page).fill(TITLE.word);
+      await at(13000);
+      await box(page).fill(`${TITLE.word}s`);
+      await settled(page);
+      want(tries === 1, `a second search.json request went out ${((Date.now() - first) / 1000).toFixed(1)} s after the first, before the 15 s limit (${tries} requests)`);
+      /* past the limit, the next keystroke does */
+      await at(16500);
+      await box(page).fill(BODY.word);
+      await until(async () => tries, (n) => n >= 2, LIMIT);
+      want(tries === 2, `the keystroke ${((Date.now() - first) / 1000).toFixed(1)} s after an unanswered request sent ${tries - 1} more request(s), want one`);
+      if (tries >= 2) {
+        await entry(page, BODY.href).waitFor({ state: "attached", timeout: LIMIT }).catch(() => {});
+        want(await has(page, BODY.href), `after the second request answered, the section with "${BODY.word}" was not listed`);
+      }
+      want(!page.errors.length, `page error: ${page.errors[0]}`);
+      release();
       await page.close();
     } finally { await ctx.close(); }
   });

@@ -233,6 +233,11 @@ if sc == 'nlnotwebp': nl_files(); nl_pic([1440], b'this is not a webp')
 if sc == 'nlpng': nl_files(); nl_pic([1440], png(202))
 if sc == 'nlmixed': nl_files(); nl_pic([1440], webp(7)); edit('index.json', lambda j: j['sources'][0]['sections'][0].update(text='x'))
 if sc == 'nlnosearch': nl_files(); del files['search.json']
+# rollback: the importer writes today's layout (index with text) into a checkout that holds the new one and leaves its
+# search.json alone, so the artifact carries that leftover search.json beside an index with text
+if sc == 'rollback':
+    idx = json.loads(files['index.json'])
+    files['search.json'] = json.dumps({'sources': [{'slug': s['slug'], 'sections': [{'id': x['id'], 'text': x['text']} for x in s['sections']]} for s in idx['sources']]}, separators=(',', ':')).encode()
 if sc == 'nlbadid': nl_files(); edit('search.json', lambda j: j['sources'][0]['sections'][0].update(id='ghost'))
 if sc == 'picasfile': extra.append(('assets/docs/img', b'x', REG)); imgdir = False; pics.clear()   # no folder, so none of the commit's pictures
 if sc == 'notzip':
@@ -547,7 +552,7 @@ case "$method $route" in
     n=$(cat "$STATE/merge-n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STATE/merge-n"
     ismerge=1
     okmerge=; case $SCENARIO in mropen400once|mropenconnonce|mroplost) okmerge=1; n=2 ;; esac
-    case $SCENARIO in second|benign|scriptel|handler|jsurl|svgel|hook|pushfail|stage|runnerlike|runnerinc|nlval|nl|nlnocopy|oldlayout|pic*|warn-*|tr-*) okmerge=1 ;; esac
+    case $SCENARIO in second|benign|scriptel|handler|jsurl|svgel|hook|pushfail|stage|runnerlike|runnerinc|nlval|nl|nlnocopy|oldlayout|rollback|pic*|warn-*|tr-*) okmerge=1 ;; esac
     if [ -n "$okmerge" ] && [ "$n" -ge 2 ]; then
       code=200; body='{"iid":42,"merge_when_pipeline_succeeds":true}'
     elif [ "$SCENARIO" = conn ] && [ "$n" -ge 2 ]; then
@@ -747,6 +752,19 @@ prepare() {
       rm evil.txt
       "$realgit" show HEAD:index.html > index.html ;;
     tampered) echo "<!-- planted -->" >> index.html ;;
+    rollback) # main holds the new layout (#201): an index without text and a search.json beside it
+      "$realpython" -W ignore - <<'PY'
+import json
+d = 'assets/docs/'
+idx = json.load(open(d + 'index.json'))
+search = {'sources': [{'slug': s['slug'], 'sections': [{'id': x['id'], 'text': x['text']} for x in s['sections']]} for s in idx['sources']]}
+for s in idx['sources']:
+    for x in s['sections']: del x['text']
+json.dump(idx, open(d + 'index.json', 'w'), separators=(',', ':'))
+json.dump(search, open(d + 'search.json', 'w'), separators=(',', ':'))
+PY
+      "$realgit" add assets/docs
+      "$realgit" -c user.name=t -c user.email=t@t commit -q -m "the new layout" ;;
     picgone|picswap) # main already holds two pictures (#72); the commit is what the clone has as HEAD
       "$realpython" -W ignore "$aux/mkzip.py" --head "$PWD" "$1"
       "$realgit" add assets/docs/img
@@ -791,7 +809,7 @@ run_push() { # run_push <outfile> <scenario>
   # no lag scenario: the clock is the scenario's own English, never today's date
   [ -n "${lag:-}" ] || lagiso=$("$realnode" -e 'console.log(JSON.parse(require("fs").readFileSync("assets/docs/index.json", "utf8")).generated)')
   headsha=$basecommit     # unless the scenario's main already holds pictures or a history
-  case $2 in picgone|picswap) headsha=$("$realgit" rev-parse HEAD) ;; esac
+  case $2 in picgone|picswap|rollback) headsha=$("$realgit" rev-parse HEAD) ;; esac
   [ -z "${lag:-}" ] || headsha=$("$realgit" rev-parse HEAD)
   "$realpython" -W ignore "$aux/mkzip.py" "$aux/artifact.zip" "$aux/docs-head" "$2"
   rc=0
@@ -1452,6 +1470,20 @@ rc=0; [ "$rcx" -eq 0 ] && grep -q 'set to merge when the pipeline passes' "$out"
 check "job 2: an archive in today's layout (index with text, no search.json, no table) is published as before (exit $rcx)" "$rc"
 rc=0; ! "$realgit" cat-file -e "$tip:assets/docs/search.json" 2>/dev/null || rc=1
 check "job 2: the old layout's merge request has no search.json" "$rc"
+# Rollback: main holds the new layout (index without text, search.json) and the importer writes the old one (index with
+# text) and leaves search.json alone, so the archive has none. The night's run must publish the old layout whole:
+# index with text, no search.json.
+run_push "$out" rollback
+rcx=$rc
+rc=0; "$realgit" cat-file -e "$headsha:assets/docs/search.json" 2>/dev/null || rc=1
+check "job 2: control: main holds a search.json before the rollback night" "$rc"
+rc=0; [ "$rcx" -eq 0 ] && grep -q 'set to merge when the pipeline passes' "$out" || rc=1
+check "job 2: an old-layout archive over a new-layout main is published (exit $rcx)" "$rc"
+[ "$rc" -eq 0 ] || sed 's/^/     /' "$out"
+rc=0; ! "$realgit" cat-file -e "$tip:assets/docs/search.json" 2>/dev/null || rc=1
+check "job 2: the rollback's merge request has no search.json" "$rc"
+rc=0; "$realgit" show "$tip:assets/docs/index.json" | grep -q '"text"' || rc=1
+check "job 2: the rollback's merge request has an index with text" "$rc"
 refused nlorphan "a copy that no table names" '[0-9a-f]\{16\}-1440\.webp'
 refused nlnotwebp "a file under a copy's name that is not WebP (text)" '[0-9a-f]\{16\}-1440\.webp'
 refused nlpng "a file under a copy's name that is not WebP (PNG)" '[0-9a-f]\{16\}-1440\.webp'
