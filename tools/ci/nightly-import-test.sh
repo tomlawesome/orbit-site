@@ -233,11 +233,6 @@ if sc == 'nlnotwebp': nl_files(); nl_pic([1440], b'this is not a webp')
 if sc == 'nlpng': nl_files(); nl_pic([1440], png(202))
 if sc == 'nlmixed': nl_files(); nl_pic([1440], webp(7)); edit('index.json', lambda j: j['sources'][0]['sections'][0].update(text='x'))
 if sc == 'nlnosearch': nl_files(); del files['search.json']
-# rollback: the importer writes today's layout (index with text) into a checkout that holds the new one and leaves its
-# search.json alone, so the artifact carries that leftover search.json beside an index with text
-if sc == 'rollback':
-    idx = json.loads(files['index.json'])
-    files['search.json'] = json.dumps({'sources': [{'slug': s['slug'], 'sections': [{'id': x['id'], 'text': x['text']} for x in s['sections']]} for s in idx['sources']]}, separators=(',', ':')).encode()
 if sc == 'nlbadid': nl_files(); edit('search.json', lambda j: j['sources'][0]['sections'][0].update(id='ghost'))
 if sc == 'picasfile': extra.append(('assets/docs/img', b'x', REG)); imgdir = False; pics.clear()   # no folder, so none of the commit's pictures
 if sc == 'notzip':
@@ -301,6 +296,7 @@ case "$*" in
         const j = JSON.parse(fs.readFileSync(f, "utf8")); j.imported = process.pid;
         fs.writeFileSync(f, JSON.stringify(j));' ;;
       empty) rm -f assets/docs/*.json ;;
+      writesearch) printf '{"sources":[],"made":"by the import"}' > assets/docs/search.json ;;   # an importer on the new layout
     esac
     # the import writes its warnings file (#82): import-warnings.txt, or the file --warnings names
     w=import-warnings.txt; prev=
@@ -393,6 +389,22 @@ run_job1 "$out" 1 nothing
 rc4=$rc
 rc=0; [ "$rc4" -eq 0 ] && grep -q 'DRY_RUN: nothing new' "$out" || rc=1
 check "job 1: a dry run with nothing changed says so (exit $rc4)" "$rc"
+reset_tree
+
+# Run 4a (#201): the checkout's assets/docs holds a search.json (main is on the new layout). An importer that writes the
+# old layout and never touches it leaves none in assets/docs; one that writes a search.json leaves the new one.
+printf '{"sources":[],"made":"by an earlier night"}' > assets/docs/search.json
+run_job1 "$out" "" nothing
+rc5=$rc
+rc=0; [ "$rc5" -eq 0 ] && [ ! -e assets/docs/search.json ] || rc=1
+check "job 1: an import that writes the old layout leaves no search.json in assets/docs (exit $rc5)" "$rc"
+[ "$rc" -eq 0 ] || sed 's/^/     /' "$out"
+reset_tree
+printf '{"sources":[],"made":"by an earlier night"}' > assets/docs/search.json
+run_job1 "$out" "" writesearch
+rc5=$rc
+rc=0; [ "$rc5" -eq 0 ] && grep -q 'by the import' assets/docs/search.json && ! grep -q 'earlier night' assets/docs/search.json || rc=1
+check "job 1: an import that writes a search.json leaves that one, the new one (exit $rc5)" "$rc"
 reset_tree
 
 # Run 4b (#82): an import that leaves no import-warnings.txt fails the job, naming the file.
@@ -1471,8 +1483,8 @@ check "job 2: an archive in today's layout (index with text, no search.json, no 
 rc=0; ! "$realgit" cat-file -e "$tip:assets/docs/search.json" 2>/dev/null || rc=1
 check "job 2: the old layout's merge request has no search.json" "$rc"
 # Rollback: main holds the new layout (index without text, search.json) and the importer writes the old one (index with
-# text) and leaves search.json alone, so the archive has none. The night's run must publish the old layout whole:
-# index with text, no search.json.
+# text) and the artifact, which job 1 made without a search.json, is a plain old-layout one. The night's run must
+# publish the old layout whole: index with text, no search.json.
 run_push "$out" rollback
 rcx=$rc
 rc=0; "$realgit" cat-file -e "$headsha:assets/docs/search.json" 2>/dev/null || rc=1
