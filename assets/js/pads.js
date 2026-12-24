@@ -235,7 +235,7 @@ export function createDocs(pad) {
     const W = wide ? 1600 : narrow ? 600 : 1000, H = wide ? 900 : narrow ? Math.max(640, 170 * Math.ceil(DOCS.length / 2)) : Math.max(420, 200 * Math.ceil(DOCS.length / 4));
     chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
     chart.classList.toggle("wide", wide);
-    const rnd = seededRng(SEED);
+    const rnd = seededRng(SEED), px = chart.getBoundingClientRect().width || innerWidth;   /* the chart's width on screen, for the labels */
     starOf = new Map();
     const fd = fieldData(W, H, seededRng(SEED + 7));
     geometry = { W, H, field: fd, cons: [] };
@@ -250,10 +250,20 @@ export function createDocs(pad) {
         starOf.set(e.href, `${gi}-${i}`);
         return `<g class="star${e.key ? " key" : ""}${recent.includes(e.href) ? " read" : ""}" data-star="${gi}-${i}" data-href="${e.href}" style="--i:${i};--sc:${tint};--tw:${(2.6 + rnd() * 3).toFixed(1)}s;--td:${(rnd() * 4).toFixed(1)}s" tabindex="0" role="link" aria-label="${esc(e.t)}"><circle class="hit" cx="${X}" cy="${Y}" r="14"/><circle class="aura" cx="${X}" cy="${Y}" r="${e.key ? 16 : 11}" fill="url(#aura)"/>${sp ? `<rect class="spk" x="${(x - sp).toFixed(1)}" y="${(y - 0.45).toFixed(1)}" width="${sp * 2}" height=".9" fill="url(#spkh)"/><rect class="spk" x="${(x - 0.45).toFixed(1)}" y="${(y - sp).toFixed(1)}" width=".9" height="${sp * 2}" fill="url(#spkv)"/>` : ""}<circle class="glow" cx="${X}" cy="${Y}" r="${e.key ? 8 : 6.5}"/><circle class="ring" cx="${X}" cy="${Y}" r="${e.key ? 7 : 6}"/><circle class="dot" cx="${X}" cy="${Y}" r="${e.key ? 3.6 : 2.6}"/></g>`;
       }).join("");
-      /* the name sits just under the constellation's lowest star */
-      const low = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]), nx = Math.max(70, Math.min(W - 70, low[0]));
+      /* the name sits just under the constellation's lowest star; wide, pushed out to end beyond the results column;
+         narrow, kept inside its own half of the chart with room between neighbours */
+      const low = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]);
+      let nx = Math.max(70, Math.min(W - 70, low[0])), anchor = "middle";
+      if (wide) {
+        const edge = W / 2 - (320 * W) / px - 16, left = low[0] < W / 2;
+        const w = (name.length + String(mine.length).length + 3) * (15 * 0.6 + 2.4) + 10;   /* its width, so it stays on the chart */
+        nx = left ? Math.max(w, Math.min(low[0], edge)) : Math.min(W - w, Math.max(low[0], W - edge)); anchor = left ? "end" : "start";
+      } else if (narrow) {
+        const half = ((name.length + String(mine.length).length + 3) * (17 * 0.6 + 1.4)) / 2, c = gi % 2, gap = (6 * W) / px;
+        nx = Math.max(c * W / 2 + gap + half, Math.min((c + 1) * W / 2 - gap - half, low[0]));
+      }
       html += `<g class="con" data-group="${esc(name)}" style="--c:${g.c};--g:${gi}">${nebula(gi, g.c, pts)}<g class="lines">${segs}</g><g class="stars">${stars}</g>
-        <g class="name" role="button" tabindex="0" aria-pressed="false" aria-label="Only ${esc(name)}"><line x1="${low[0].toFixed(1)}" y1="${(low[1] + 8).toFixed(1)}" x2="${nx.toFixed(1)}" y2="${(low[1] + 24).toFixed(1)}"/><text x="${nx.toFixed(1)}" y="${(low[1] + 38).toFixed(1)}" text-anchor="middle">${esc(name)}<tspan class="n"> · ${mine.length}</tspan></text></g></g>`;
+        <g class="name" role="button" tabindex="0" aria-pressed="false" aria-label="Only ${esc(name)}"><line x1="${low[0].toFixed(1)}" y1="${(low[1] + 8).toFixed(1)}" x2="${nx.toFixed(1)}" y2="${(low[1] + 24).toFixed(1)}"/><text x="${nx.toFixed(1)}" y="${(low[1] + 38).toFixed(1)}" text-anchor="${anchor}">${esc(name)}<tspan class="n"> · ${mine.length}</tspan></text></g></g>`;
       gi++;
     }
     html += `<line class="meteor" aria-hidden="true"/><g class="tip" aria-hidden="true"><line/><text/></g>`;
@@ -361,7 +371,7 @@ export function createDocs(pad) {
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
     else if (e.key === "Enter" && cursor >= 0 && !e.target.matches("input,button,a,[role=link]")) { entries()[cursor]?.click(); }
   });
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (DOCS.length && modeNow() !== mode) { drawChart(); render(); } }, 150); });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (DOCS.length && (modeNow() !== mode || mode === "wide")) { drawChart(); render(); } }, 150); });
   /* now and then a meteor crosses the chart — never when motion is reduced */
   let mt = 0;
   const meteor = () => {
@@ -595,12 +605,18 @@ export function createInfo(pad, world = null) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
     if (!seen.has("orbit") || dt === 0) return;
     const step = dt * 30; elapsed += step;
-    today.textContent = new Date(day0 + elapsed * 864e5).toLocaleDateString(LOCALE ?? "en-GB", { day: "numeric", month: "short", year: "numeric" });
     for (const b of ITEMS) {
       b.days -= step; b.a += dt * 0.07;
       if (b.days <= 0) { b.days += b.period; b.flash = 1; }
       b.flash = Math.max(0, b.flash - dt * 0.9);
       b.rr += (R(b.days) - b.rr) * Math.min(1, dt * 3.2);
+    }
+    place();
+  }
+  /* the items and the date, set where they are now: each frame, and once for a still page */
+  function place() {
+    today.textContent = new Date(day0 + elapsed * 864e5).toLocaleDateString(LOCALE ?? "en-GB", { day: "numeric", month: "short", year: "numeric" });
+    for (const b of ITEMS) {
       const x = 200 + Math.cos(b.a) * b.rr, y = 200 + Math.sin(b.a) * b.rr, out = x > 200 ? 1 : -1;
       b.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
       const near = 1 - Math.min(1, b.days / 60), col = b.flash > 0 ? "#4ade80" : b.c;
@@ -650,7 +666,7 @@ export function createInfo(pad, world = null) {
       scroll.scrollTop = 0; seen.clear();
       pad.style.setProperty("--worldA", "1"); worldOn = true; scroll.addEventListener("scroll", onScroll, { passive: true });
       scenes.forEach((c) => { c.classList.remove("in"); io.observe(c); });
-      if (reduced) { card.classList.add("done"); steps.forEach((x) => x.classList.add("on")); return; }
+      if (reduced) { place(); card.classList.add("done"); steps.forEach((x) => x.classList.add("on")); return; }
       last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(orbit);
       timers.forEach(clearTimeout); timers = []; live = true; relaying = false; itemLoop(); relayLoop();
     },
