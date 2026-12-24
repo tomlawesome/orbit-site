@@ -40,17 +40,21 @@ const getJson = (url) => fetch(url).then((r) => { if (!r.ok) throw Object.assign
 /* the translation's file f, else (it answered 404) the English one: { data, english } */
 const docsFile = (f) => (DOCS_DIR === EN_DOCS ? getJson(EN_DOCS + f).then((data) => ({ data, english: false }))
   : getJson(DOCS_DIR + f).then((data) => ({ data, english: false }), (e) => { if (e.status !== 404) throw e; return getJson(EN_DOCS + f).then((data) => ({ data, english: true })); }));
-/* the docs' diagrams: Mermaid's own release file (dist/mermaid.min.js of the npm package), kept on the site (#92:
-   nothing on the site loads from a third party). This path is the version's one pin: Renovate bumps it (renovate.json),
-   and the bump fails the diagram checks until the named file is added and the old one removed. The integrity beside it
-   is the file's sha384: the browser refuses a file that does not match it, and the lint checks it against the file, so
-   a changed file under the same name fails both. To add a version, check the tarball against the registry's integrity,
-   copy the file out (credits: README.md) and set the integrity to the last command's output:
+/* the docs' diagrams: Mermaid's split build (dist/mermaid.esm.min.mjs and dist/chunks/mermaid.esm.min/ of the npm
+   package, unchanged), kept on the site (#92: nothing on the site loads from a third party) and fetched with import()
+   only when a diagram is about to come into view (#201). This is the version's one pin: Renovate bumps the directory
+   (renovate.json), and the bump fails the lint and the diagram checks until that folder is added and the old one
+   removed. digest is the sha384 of the folder's file list, one line per file, "<sha256 hex> <path inside the folder>",
+   the lines sorted (LC_ALL=C); the lint checks it against the files, so any file altered, added or missing fails it
+   (import() has no integrity attribute). To add a version, check the tarball against the registry's integrity, copy the
+   files out (credits: README.md), and set digest to the last command's output:
    v=X.Y.Z; curl -sO https://registry.npmjs.org/mermaid/-/mermaid-$v.tgz
    [ "sha512-$(openssl dgst -sha512 -binary mermaid-$v.tgz | base64 -w0)" = "$(npm view mermaid@$v dist.integrity)" ]
-   tar -xzOf mermaid-$v.tgz package/dist/mermaid.min.js > assets/vendor/mermaid-$v.min.js
-   echo "sha384-$(openssl dgst -sha384 -binary assets/vendor/mermaid-$v.min.js | base64 -w0)" */
-const MERMAID = { src: "assets/vendor/mermaid-12.2.0.min.js", integrity: "sha384-8xUhuLNMjW/cI2Dacg3DR4WliYznvIg0LVG1stctThKD/YVrJFI9TNCFxft5NYgp" };
+   d=assets/vendor/mermaid-$v; mkdir -p $d/chunks/mermaid.esm.min
+   tar -xzOf mermaid-$v.tgz package/dist/mermaid.esm.min.mjs > $d/mermaid.esm.min.mjs
+   tar -xzf mermaid-$v.tgz -C $d/chunks/mermaid.esm.min --strip-components=4 --wildcards 'package/dist/chunks/mermaid.esm.min/*.mjs'
+   (cd $d && find . -type f | sed 's|^\./||' | while read -r p; do echo "$(sha256sum "$p" | cut -d' ' -f1) $p"; done | LC_ALL=C sort | openssl dgst -sha384 -binary | base64 -w0 | sed 's/^/sha384-/'; echo) */
+const MERMAID = { dir: "assets/vendor/mermaid-12.2.0/", entry: "mermaid.esm.min.mjs", digest: "sha384-xMFiR01owbb2mWJcYneBYPdxt40Qubf7oFyOnmI021ObhMDquufYvhTu4BGOEnRN" };
 /* start here: the sections worth a first click, when the import has them */
 const KEYS = ["#docs/overview/the-screens", "#docs/installing/install", "#docs/upgrades/back-up", "#docs/sign-in", "#docs/security/report-a-vulnerability-privately"];
 const SEED = 20260929;
@@ -385,7 +389,7 @@ export function createDocs(pad) {
 
   /* ── the reader: a source, set as a page ── */
   const pages = new Map();
-  let indexScroll = 0, tocWatch = null;
+  let indexScroll = 0, tocWatch = null, diagramWatch = null;
   /* a page as { data, english }; a failed fetch is not remembered */
   const fetchPage = (slug) => pages.get(slug) || docsFile(`${slug}.json`).then((d) => { pages.set(slug, d); return d; });
   /* the English page, for the stale check */
@@ -462,7 +466,7 @@ export function createDocs(pad) {
   function close(push = true) {
     if (reader.hidden) return;
     reader.hidden = true; index.hidden = false; pad.classList.remove("reading");
-    tocWatch?.disconnect(); tocWatch = null;
+    tocWatch?.disconnect(); tocWatch = null; diagramWatch?.disconnect(); diagramWatch = null;
     scroll.scrollTop = indexScroll; indexScroll = 0;
     if (push) places.stack({}, "#docs");
   }
@@ -507,30 +511,31 @@ export function createDocs(pad) {
     reader.querySelectorAll(".sec").forEach((s) => tocWatch.observe(s));
   }
   /* a failed or blocked load is not remembered: the next diagram tries again (createScriptLoader). The library is
-     kept here once loaded and read from nowhere else: before it loads, window.mermaid can be a docs heading whose
-     id is "mermaid" (the browser names elements by id on window), which would stand in for it (#74) */
+     kept here once loaded and read from nowhere else (never window.mermaid: before it loads that can be a docs heading
+     whose id is "mermaid", #74). The docs are always dark */
   /** @type {any} */
   let lib = null;
-  const mermaid = createScriptLoader(() => new Promise((resolve, reject) => {
-    const s = document.createElement("script"); s.src = site(MERMAID.src); s.integrity = MERMAID.integrity; s.crossOrigin = "anonymous"; s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error("mermaid did not load")); }; document.head.appendChild(s);
-  }).then(() => {
-    const dark = document.documentElement.dataset.theme !== "day";
-    lib = window.mermaid;
-    lib.initialize({ startOnLoad: false, theme: "base", themeVariables: { darkMode: dark, background: "transparent", primaryColor: dark ? "#131c3a" : "#eef2fb", primaryTextColor: dark ? "#e9edf8" : "#0b1020", primaryBorderColor: dark ? "#3a4a7a" : "#9aa8c8", lineColor: dark ? "#8791b3" : "#5a6684", fontFamily: "Inter, system-ui, sans-serif", fontSize: "13px" } });
+  const mermaid = createScriptLoader(() => import(new URL(site(MERMAID.dir + MERMAID.entry), document.baseURI).href).then((m) => {
+    lib = m.default;   /* dagre: 12.2's default flowchart layout is elk, a 510 KB (gzipped) chunk the diagrams here do not need */
+    lib.initialize({ startOnLoad: false, layout: "dagre", theme: "base", themeVariables: { darkMode: true, background: "transparent", primaryColor: "#131c3a", primaryTextColor: "#e9edf8", primaryBorderColor: "#3a4a7a", lineColor: "#8791b3", fontFamily: "Inter, system-ui, sans-serif", fontSize: "13px" } });
   }));
-  /* diagrams in the source: drawn by mermaid, fetched only when a page has one */
+  /* diagrams in the source: the library is fetched when one is about to come into view (600 px short of the docs
+     scroller), once for all; the observer is dropped with the page, and a page left meanwhile draws nothing */
+  const asCode = (f, src) => { f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; };
+  async function drawDiagram(f) {
+    const src = f.querySelector("pre")?.textContent; if (!src || f.dataset.drawn) return;
+    f.dataset.drawn = "1";
+    try { await mermaid.get(); } catch { if (f.isConnected) asCode(f, src); return; }
+    if (!f.isConnected) return;
+    try { const { svg } = await lib.render(`mm${Math.random().toString(36).slice(2, 8)}`, src); if (!f.isConnected) return; f.insertAdjacentHTML("afterbegin", svg); f.querySelector("figcaption").remove(); }
+    catch { if (f.isConnected) asCode(f, src); }
+  }
   function drawDiagrams() {
+    diagramWatch?.disconnect(); diagramWatch = null;
     const figs = [...reader.querySelectorAll("figure[data-mermaid]")]; if (!figs.length) return;
-    const draw = async () => {
-      for (const f of figs) {
-        const src = f.querySelector("pre")?.textContent; if (!src || f.dataset.drawn) continue;
-        try { const { svg } = await lib.render(`mm${Math.random().toString(36).slice(2, 8)}`, src); f.insertAdjacentHTML("afterbegin", svg); f.querySelector("figcaption").remove(); }
-        catch { f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; }
-        f.dataset.drawn = "1";
-      }
-    };
-    if (lib) { draw(); return; }
-    mermaid.get().then(draw).catch(() => figs.forEach((f) => { const src = f.querySelector("pre")?.textContent || ""; f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; }));
+    if (typeof IntersectionObserver !== "function") { figs.forEach(drawDiagram); return; }
+    diagramWatch = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { diagramWatch.unobserve(e.target); drawDiagram(e.target); } }, { root: scroll, rootMargin: "600px 0px" });
+    figs.forEach((f) => diagramWatch.observe(f));
   }
   /* any #docs link, wherever it is written on this landing, is read here */
   function go(hash, push = true) {

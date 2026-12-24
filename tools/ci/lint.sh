@@ -431,8 +431,8 @@ echo "== nothing the site loads comes from a third party (#92)"
 # @import; and, in a script, an address given to import, fetch(), new Worker() and the like, set as an element's src,
 # srcset or poster, or as the href of an element made with createElement("link") or given a rel. Anything else is a
 # link or text (<a href>, a.href, location, a credit, the install command) and passes. assets/door/ also has its own,
-# stricter rule (the door section). And the pinned Mermaid (assets/js/pads.js: MERMAID) is the one file in assets/vendor/,
-# and its bytes match the sha384 integrity pinned beside its path (#99).
+# stricter rule (the door section). And the pinned Mermaid (assets/js/pads.js: MERMAID) is the one build in assets/vendor/,
+# a folder whose files together match the sha384 digest pinned beside it (#99, #201).
 node - <<'LOADS_EOF' || fail=1
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
@@ -489,24 +489,30 @@ for (const f of ["sw.js", ...list("assets/js", /\.js$/), ...list("assets/notfoun
   const t = fs.readFileSync(f, "utf8");
   tags(f, t); css(f, t, true); code(f, t);
 }
-const pin = /const MERMAID = \{ src: "([^"]+)"(?:, integrity: "([^"]*)")?/.exec(fs.readFileSync("assets/js/pads.js", "utf8"));
-const vendored = execFileSync("git", ["ls-files", "-z", "--", "assets/vendor"]).toString("utf8").split("\0").filter((f) => /\/mermaid-[^/]*\.js$/.test(f));
-if (!pin) bad("assets/js/pads.js: no const MERMAID = { src: \"...\" } found");
+const pin = /const MERMAID = \{ dir: "([^"]+)", entry: "([^"]+)", digest: "([^"]*)"/.exec(fs.readFileSync("assets/js/pads.js", "utf8"));
+const vendored = execFileSync("git", ["ls-files", "-z", "--", "assets/vendor"]).toString("utf8").split("\0").filter(Boolean);
+if (!pin) bad("assets/js/pads.js: no const MERMAID = { dir: \"...\", entry: \"...\", digest: \"...\" } found");
 else {
-  if (!vendored.includes(pin[1])) bad(`assets/js/pads.js: MERMAID names ${pin[1]}, which is not in the repository; add it (the command is beside MERMAID)`);
-  else {
-    // the file is collapsed in review, so its bytes are held to the digest pinned beside its path (the browser holds
-    // them to it too, as the script's integrity)
-    const want = `sha384-${require("crypto").createHash("sha384").update(fs.readFileSync(pin[1])).digest("base64")}`;
-    if (pin[2] === undefined) bad(`assets/js/pads.js: MERMAID has no integrity for ${pin[1]}; set integrity: "${want}" beside its src`);
-    else if (!pin[2].startsWith("sha384-")) bad(`assets/js/pads.js: MERMAID's integrity is not a sha384- digest; set integrity: "${want}"`);
-    else if (pin[2] !== want) bad(`assets/js/pads.js: MERMAID's integrity does not match ${pin[1]} (the file is ${want}); if the file is the release's own (the command is beside MERMAID), set integrity: "${want}"`);
-  }
-  for (const f of vendored) if (f !== pin[1]) bad(`${f}: not the Mermaid assets/js/pads.js pins (${pin[1]}); remove it`);
-  // .gitleaksignore names the bundle by path and finding line, so a version bump must change it too (#102)
+  const dir = pin[1], inDir = vendored.filter((f) => f.startsWith(dir));
+  if (!/^assets\/vendor\/mermaid-[0-9.]+\/$/.test(dir)) bad(`assets/js/pads.js: MERMAID's dir ${dir} is not assets/vendor/mermaid-<version>/`);
+  // the split build is held to one digest (import() has no integrity attribute, and the files are collapsed in review): the
+  // sha384 of the sorted "sha256 path" lines of every file under the directory, so an altered, added or missing file fails
+  // (a link is refused below, whatever it points to: it could read right here and not be there once published)
+  const lines = inDir.map((f) => `${require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex")} ${f.slice(dir.length)}`).sort();
+  const want = `sha384-${require("crypto").createHash("sha384").update(lines.map((l) => l + "\n").join("")).digest("base64")}`;
+  if (!inDir.includes(dir + pin[2])) bad(`assets/js/pads.js: MERMAID's entry ${dir}${pin[2]} is not in the repository; add the release's files (the commands are beside MERMAID)`);
+  else if (!inDir.some((f) => f.startsWith(dir + "chunks/"))) bad(`${dir}: no chunks; the split build's dist/chunks/mermaid.esm.min/*.mjs belong beside the entry`);
+  if (!pin[3].startsWith("sha384-")) bad(`assets/js/pads.js: MERMAID's digest is not a sha384- digest; if the files under ${dir} are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
+  else if (pin[3] !== want) bad(`assets/js/pads.js: MERMAID's digest does not match the files under ${dir} (they come to ${want}); a vendored file is altered, added or missing; if they are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
+  for (const f of vendored) if (!fs.lstatSync(f).isFile()) bad(`${f}: not a plain file; the vendored build is the release's own files, never links`);
+  // nothing else of Mermaid's in assets/vendor/: only the pinned folder and the licence beside it
+  for (const f of vendored) if (!f.startsWith(dir) && f !== "assets/vendor/mermaid-LICENSE.txt") bad(`${f}: not the Mermaid build assets/js/pads.js pins (${dir}); remove it`);
+  // .gitleaksignore names a vendored file by path and finding line, so a version bump must change it too (#102). The one
+  // entry for the old single file stays whatever is pinned: its commit is in the history the scan reads, for good
+  const OLD = "assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636";
   for (const l of fs.existsSync(".gitleaksignore") ? fs.readFileSync(".gitleaksignore", "utf8").split("\n") : []) {
-    const m = /^(assets\/vendor\/mermaid-[^:]*\.js):/.exec(l);
-    if (m && m[1] !== pin[1]) bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${pin[1]}; move the entry to the pinned file (its finding line may change: run gitleaks on it)`);
+    const m = /^(assets\/vendor\/mermaid-[^:]*):/.exec(l);
+    if (m && !m[1].startsWith(dir) && l !== OLD) bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${dir}; move the entry to a pinned file (its finding line may change: run gitleaks on it)`);
   }
 }
 LOADS_EOF
