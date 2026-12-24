@@ -124,8 +124,8 @@ const judgeDrawn = async (want, v, label) => {
   want(!v.page.errors.length, `page error: ${v.page.errors[0]}`);
 };
 
-const diagramPages = new Set(readdirSync(DOCS).filter((f) => f.endsWith(".json") && f !== "index.json" && /data-mermaid/.test(readFileSync(join(DOCS, f), "utf8"))).map((f) => f.slice(0, -5)));
-const plainPage = readdirSync(DOCS).filter((f) => f.endsWith(".json") && f !== "index.json").map((f) => f.slice(0, -5)).sort().find((p) => !diagramPages.has(p));
+const diagramPages = new Set(readdirSync(DOCS).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json" && /data-mermaid/.test(readFileSync(join(DOCS, f), "utf8"))).map((f) => f.slice(0, -5)));
+const plainPage = readdirSync(DOCS).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json").map((f) => f.slice(0, -5)).sort().find((p) => !diagramPages.has(p));
 
 const cases = async () => {
   await runCase("D1", "opening the overview without scrolling requests nothing under assets/vendor/", async (want) => {
