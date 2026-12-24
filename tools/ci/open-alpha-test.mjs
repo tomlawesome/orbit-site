@@ -9,6 +9,7 @@
  *       still reads data-maintenance (spec 4)
  *   O5  closing the site again works: in a scratch copy, the two attributes put back on index.html's <html> and
  *       `node tools/pages.mjs` run, each translated page carries the attribute with its own catalogue's words (spec 4)
+ *   O6  tools/ci/i18n-check.mjs still refuses an unused key in en.json, but excuses launching-soon (used only while closed)
  *
  *   node tools/ci/open-alpha-test.mjs
  *
@@ -102,6 +103,22 @@ check("O4. assets/js/main.js still reads data-maintenance", /hasAttribute\(["']d
       check(`O5. ${l}/index.html carries data-maintenance="${words}" (its own catalogue's words)`, tag.includes(` data-maintenance="${escAttr(words)}"`), tag.match(/\sdata-maintenance="[^"]*"/)?.[0] || "no data-maintenance");
       check(`O5. ${l}/index.html keeps the data-i18n-attr pair`, /\sdata-i18n-attr="[^"]*data-maintenance:launching-soon[^"]*"/.test(tag), tag.match(/\sdata-i18n-attr="[^"]*"/)?.[0] || "no data-i18n-attr");
     }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+/* ---- O6. i18n-check refuses an unused key, and excuses launching-soon ---- */
+{
+  const dir = mkdtempSync(join(tmpdir(), "open-alpha-i18n-"));
+  try {
+    cpSync(root, dir, { recursive: true, filter: (s) => !/(^|[\\/])(\.git|node_modules)$/.test(s) });
+    const run = () => spawnSync(process.execPath, ["tools/ci/i18n-check.mjs"], { cwd: dir, encoding: "utf8" });
+    const base = run();
+    check("O6. i18n-check passes on a copy as it is (launching-soon is not refused, open or closed)", base.status === 0, `exit ${base.status}: ${(base.stdout + base.stderr).trim().split("\n")[0]}`);
+    const en = JSON.parse(read("assets/i18n/en.json", dir));
+    en["zz-unused-probe"] = "an invented key nothing uses";
+    writeFileSync(join(dir, "assets/i18n/en.json"), JSON.stringify(en, null, 2) + "\n");
+    const r = run(), text = r.stdout + r.stderr;
+    check("O6. an invented unused key in en.json is refused (exit 1, named)", r.status === 1 && text.includes('"zz-unused-probe"'), `exit ${r.status}`);
+    check("O6. launching-soon is not among the refused keys", !text.includes('"launching-soon"'), text.includes('"launching-soon"') ? "launching-soon named" : "not named");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 process.exit(failed ? 1 : 0);
