@@ -478,7 +478,7 @@ above, in place of `createImageBitmap` of the blob), `linked`, `counted`, `note`
 `hurryChores`, `programs`, `compilesAside`, `holdReveal`, `moving`, and the wait limit for
 a background compile, `compiledWithin` and `COMPILE_WAIT`), `uploadBanded`, the GPU gate (`gpu`,
 `isSoftware`, `FIT_MS`, below), whether the flight is drawn in a worker
-(`drawnAside()`, for a host that puts its own drawing beside it), whether the pictures are decoded by the image loader
+(`drawnAside()`, for a host that puts its own drawing beside it, and `drawnWhy()`, why the page draws it, or null), whether the pictures are decoded by the image loader
 (`decodeAside()`) and a blob decoded as `fetchBitmap` does (`decodeBlob(blob, options)`), for a host's workers, the host's word
 that its first work is done (`statusGo()`, above: The flight in a worker), the capability probe
 (`probe`, `level`, `liveDoor`, `lateDoor`), what the GPU is busy with (`watch`, `busyHeard`, `busyGone`, `busyPeer`,

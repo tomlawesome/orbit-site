@@ -11,10 +11,10 @@
  *
  * Drawn by world.js; this is the camera, the clock and the line.
  */
-import { chore, note, noteChores, quiet, counted, compilesAside, liveDoor, drawnAside, settings } from "../door/index.js";
+import { chore, note, noteChores, quiet, counted, compilesAside, liveDoor, drawnAside, drawnWhy, settings } from "../door/index.js";
 import { reduced } from "./sky.js";
 import { createWorld, fetchWorld, lookOf } from "./world.js";
-import { createRemoteWorld, whyPage } from "./remote-world.js";
+import { createRemoteWorld } from "./remote-world.js";
 import { onTilt } from "./tilt.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -86,7 +86,7 @@ let inWorker;
 function drawnHere() {
   if (inWorker !== undefined) return inWorker;
   inWorker = drawnAside();
-  if (settings.drawWorker) note(inWorker ? "install: drawn in a worker" : `install: drawn on the page: ${whyPage()}`);
+  if (settings.drawWorker) note(inWorker ? "install: drawn in a worker" : `install: drawn on the page: ${drawnWhy()}`);
   return inWorker;
 }
 /* each world by the door's name for its planet (install, info), so the door's planets can be drawn by their own

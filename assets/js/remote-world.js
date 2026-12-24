@@ -13,26 +13,8 @@
  * pending asks asked of it, and baked afresh if the worker's had baked. From then on everything is the page world's,
  * and the worker is told nothing more.
  */
-import { note, settings, gpu, decodeAside, decodeBlob, COMPILE_WAIT, busyPeer } from "../door/index.js";
+import { note, settings, decodeAside, decodeBlob, COMPILE_WAIT, busyPeer } from "../door/index.js";
 import { createWorld, picturesOf } from "./world.js";
-
-/* why the page draws the world: the same tells as the flight's rule (assets/door/fitness.js drawnWhy), in its order,
-   read only where that rule has said the page, for the console line */
-export function whyPage() {
-  const f = settings.flags || {}, nav = globalThis.navigator ?? {};
-  if (!settings.fonts?.length) return "the host gave the worker no fonts to write with";
-  if (f.draw === "page") return "asked for (draw=page)";
-  const g = gpu();
-  if (!g) return "the GPU gate refused this page";
-  if (g.parallel) return "this browser compiles shaders in the background (parallel)";
-  if ("userAgentData" in nav) return "a Chromium browser (navigator.userAgentData), which keeps the page";
-  if (f.gpu === "force") return "the GPU gate was forced (gpu=force)";
-  if (typeof Worker === "undefined") return "no Worker here";
-  if (typeof OffscreenCanvas === "undefined") return "no OffscreenCanvas here";
-  if (typeof HTMLCanvasElement === "undefined" || !("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return "a canvas cannot be handed to a worker here";
-  if (nav.connection?.saveData) return "save-data is on";
-  return "the flight's rule keeps the page";
-}
 
 /* each world's worker a name of its own in the page's ledger (busyPeer) */
 let worlds = 0;
