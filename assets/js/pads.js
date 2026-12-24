@@ -291,6 +291,9 @@ export function createDocs(pad) {
     const W = wide ? 1600 : narrow ? 600 : 1000, H = wide ? 900 : narrow ? Math.max(640, 170 * Math.ceil(DOCS.length / 2)) : Math.max(420, 200 * Math.ceil(DOCS.length / 4));
     chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
     chart.classList.toggle("wide", wide);
+    /* the anchor that makes a text run right (or left) from its point: "start" and "end" follow the text's own direction,
+       so they trade places in Arabic */
+    const rtl = getComputedStyle(chart).direction === "rtl", runs = (right) => (right === rtl ? "end" : "start");
     const rnd = seededRng(SEED), px = chart.getBoundingClientRect().width || innerWidth;   /* the chart's width on screen, for the labels */
     starOf = new Map();
     const fd = fieldData(W, H, seededRng(SEED + 7));
@@ -313,7 +316,7 @@ export function createDocs(pad) {
       if (wide) {
         const edge = W / 2 - (320 * W) / px - 16, left = low[0] < W / 2;
         const w = (name.length + String(mine.length).length + 3) * (15 * 0.6 + 2.4) + 10;   /* its width, so it stays on the chart */
-        nx = left ? Math.max(w, Math.min(low[0], edge)) : Math.min(W - w, Math.max(low[0], W - edge)); anchor = left ? "end" : "start";
+        nx = left ? Math.max(w, Math.min(low[0], edge)) : Math.min(W - w, Math.max(low[0], W - edge)); anchor = runs(!left);
       } else if (narrow) {
         const half = ((name.length + String(mine.length).length + 3) * (17 * 0.6 + 1.4)) / 2, c = gi % 2, gap = (6 * W) / px;
         nx = Math.max(c * W / 2 + gap + half, Math.min((c + 1) * W / 2 - gap - half, low[0]));
@@ -330,7 +333,7 @@ export function createDocs(pad) {
       const c = s.querySelector(".dot"), x = +c.getAttribute("cx"), y = +c.getAttribute("cy"), e = ENTRIES.find((e) => e.href === s.dataset.href);
       const vb = chart.viewBox.baseVal, right = x < vb.width * 0.55, dx = right ? 22 : -22;
       tipLine.setAttribute("x1", x + (right ? 9 : -9)); tipLine.setAttribute("y1", y); tipLine.setAttribute("x2", x + dx); tipLine.setAttribute("y2", y - 14);
-      tipText.setAttribute("x", x + dx + (right ? 4 : -4)); tipText.setAttribute("y", y - 18); tipText.setAttribute("text-anchor", right ? "start" : "end"); tipText.textContent = e.t;
+      tipText.setAttribute("x", x + dx + (right ? 4 : -4)); tipText.setAttribute("y", y - 18); tipText.setAttribute("text-anchor", runs(right)); tipText.textContent = e.t;
       tip.style.setProperty("--c", GROUPS[e.g].c); tip.classList.add("show"); s.classList.add("hot");
       results.querySelector(`.entry[data-href="${CSS.escape(s.dataset.href)}"]`)?.classList.add("hot");
     };
