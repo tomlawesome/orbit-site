@@ -1450,8 +1450,8 @@ inc_case() {
 }
 inc_two="  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_three="  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
-# dev-landing at the commit the tag dev-landing/v1 names, as the committed file pins it
-inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+# dev-landing at the commit the tag dev-landing/v2 names, as the committed file pins it
+inc_four="  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3\n"
 inc_case "p177: the allowed includes (ai/agent-infra, private-details, catchup-check, batch-intake and dev-landing, full shas) pass" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p178: an include from another project" refuse "  - project: ai/other\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p179: an include of another file in ai/agent-infra" refuse "  - project: ai/agent-infra\n    file: scripts/other.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
@@ -1485,7 +1485,7 @@ inc_case "p206: the allowed entry with file under a parent path" refuse "  - pro
 inc_case "p207: the allowed entry with a ref that has trailing text" refuse "  - project: ai/agent-infra\n    file: scripts/private-details/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567 extra\n"
 inc_case "p208: the four allowed entries" pass "$inc_pass$inc_two$inc_three$inc_four"
 inc_case "p209: private-details, catchup-check and dev-landing only, while the file references .batch-intake" refuse "$inc_pass$inc_two$inc_four" "the include of scripts/batch-intake/ci-template.yml is not there"
-inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v2\n"
+inc_case "p210: a catchup-check entry with a tag as ref" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/catchup-check/ci-template.yml\n    ref: catchup-check/v4\n"
 inc_case "p211: a batch-intake entry with a 39-character sha" refuse "$inc_pass  - project: ai/agent-infra\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef0123456\n"
 inc_case "p212: a batch-intake entry from another project" refuse "$inc_pass  - project: ai/other\n    file: scripts/batch-intake/ci-template.yml\n    ref: 0123456789abcdef0123456789abcdef01234567\n"
 inc_case "p213: catchup-check twice" refuse "$inc_pass$inc_two$inc_two$inc_three$inc_four"
@@ -1494,10 +1494,10 @@ inc_case "p215: another file in ai/agent-infra beside the allowed four" refuse "
 inc_case "p216: a snippet entry beside a local entry" refuse "$inc_pass$inc_two  - local: other.yml\n"
 # the !reference lines point at the snippets' hidden keys, which live in the included files
 # the dev-landing entry (ai/agent-infra#113): allowed at a full commit, once, as the fourth entry and no more
-inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v1\n"
+inc_case "p274: the dev-landing entry at a tag as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: dev-landing/v2\n"
 inc_case "p275: the dev-landing entry at a branch as ref" refuse "$inc_pass$inc_two$inc_three  - project: ai/agent-infra\n    file: scripts/dev-landing/ci-template.yml\n    ref: primary\n"
 inc_case "p276: a fifth entry, dev-landing twice" refuse "$inc_pass$inc_two$inc_three$inc_four$inc_four"
-inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 1dca70057bd93f68ded22c6b159f315c987c1663\n"
+inc_case "p277: a fifth entry, another ai/agent-infra file beside the allowed four" refuse "$inc_pass$inc_two$inc_three$inc_four  - project: ai/agent-infra\n    file: scripts/publish-gate/ci-template.yml\n    ref: 5a0d280912edb1ab736c4576821f40c3249da3a3\n"
 inc_case "p278: the other three without dev-landing, while the file references .dev-landing" refuse "$inc_pass$inc_two$inc_three" "the include of scripts/dev-landing/ci-template.yml is not there"
 split_case "p279: a !reference to .dev-landing-check, which this check does not resolve" $ci "dev-landing-check" '
   y = y.replace("    - !reference [.dev-landing, job_rule]\n", "    - !reference [.dev-landing-check, rules]\n");'
@@ -2231,31 +2231,114 @@ site_ok "a local fetch in a site script" assets/js/sky.js 'export const IN2 = ()
 site_ok "a link to another site made by a site script" assets/js/sky.js 'export const IN3 = () => { const a = document.createElement("a"); a.href = "https://example.invalid/credit"; return a; };'
 site_ok "the SVG namespace in a site script" assets/js/sky.js 'export const IN4 = "http://www.w3.org/2000/svg";'
 
-# Cases (v1)-(v2), #99 (the vendored diagram script is pinned by its digest): assets/js/pads.js names the vendored
-# mermaid file with an integrity key, and section "loads" must refuse a vendored file that no longer matches it (v1) and a
-# pin that has lost its integrity key (v2). Both exit 1 naming assets/js/pads.js and the word integrity.
-vendor_case() {
+# Cases (m0)-(m7), #201 part 1 (the vendored Mermaid is its split build, pinned by one digest): the files under the pinned
+# directory (assets/vendor/mermaid-12.2.0/: the entry and its chunks) must match the digest in assets/js/pads.js, and there is no
+# other Mermaid file in assets/vendor/. Section "loads" refuses a vendored file that is altered (m1, m2), added (m3, m4, m7) or
+# missing (m5, m6), exit 1 naming assets/vendor or assets/js/pads.js; the tree as committed passes it (m0).
+# (m0) also holds the layout the other cases plant their fault in: the directory holds the entry and at least one chunk, and
+# the single-file bundle is gone. Without it the cases cannot be judged, and say so.
+mdir=assets/vendor/mermaid-12.2.0
+mentry=$mdir/mermaid.esm.min.mjs
+mchunk=$(find "$mdir/chunks/mermaid.esm.min" -maxdepth 1 -name "*.mjs" 2>/dev/null | sort | head -n 1 || true)
+mpresent=1
+if [ -f "$mentry" ] && [ -n "$mchunk" ] && [ ! -e assets/vendor/mermaid-12.2.0.min.js ]; then
+  lint_to_out loads
+  if [ "$rc" -eq 0 ]; then
+    echo "ok   (m0) the committed split Mermaid passes section loads"
+  else
+    echo "FAIL (m0) the committed split Mermaid passes section loads (exit $rc, want 0)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+else
+  echo "FAIL (m0) the vendored Mermaid is the split build (want $mentry, a chunk under $mdir/chunks/mermaid.esm.min/ and no assets/vendor/mermaid-12.2.0.min.js)"
+  failed=1
+  mpresent=0
+fi
+# mermaid_case LABEL: the fault is already in the work tree; commit it, run section loads, expect exit 1 naming the vendor
+# folder or pads.js, and take the commit back
+mermaid_case() {
+  if [ "$mpresent" -eq 0 ]; then
+    echo "FAIL $1 fails (cannot be judged: the split Mermaid build is not vendored, see (m0))"
+    failed=1
+    git checkout -q -- . 2>/dev/null || true
+    git clean -qfd -- assets/vendor
+    return
+  fi
   commit_all "$1"
   lint_to_out loads
-  if [ "$rc" -eq 1 ] && grep -q 'assets/js/pads\.js.*integrity\|integrity.*assets/js/pads\.js' "$out"; then
+  if [ "$rc" -eq 1 ] && grep -q 'assets/vendor\|assets/js/pads\.js' "$out"; then
     echo "ok   $1 fails"
   else
-    echo "FAIL $1 fails (exit $rc, want 1 naming assets/js/pads.js and integrity)"
+    echo "FAIL $1 fails (exit $rc, want 1 naming assets/vendor or assets/js/pads.js)"
     sed 's/^/     /' "$out"
     failed=1
   fi
   git reset -q --hard HEAD~1
 }
-node -e 'const fs=require("fs");const f=process.argv[1];const b=fs.readFileSync(f);b[b.length>>1]^=1;fs.writeFileSync(f,b)' assets/vendor/mermaid-12.2.0.min.js
-vendor_case "one changed byte in the vendored mermaid file"
-sed -i '/const MERMAID = /s/, integrity: "[^"]*"//' assets/js/pads.js
-if grep 'const MERMAID = ' assets/js/pads.js | grep -q integrity; then
-  echo "FAIL the mermaid pin without an integrity key (the planted change did not remove integrity)"
-  failed=1
-  git checkout -q -- assets/js/pads.js
-else
-  vendor_case "the mermaid pin without an integrity key"
+flip_byte() { node -e 'const fs=require("fs");const f=process.argv[1];const b=fs.readFileSync(f);b[b.length>>1]^=1;fs.writeFileSync(f,b)' "$1"; }
+if [ "$mpresent" -eq 1 ]; then flip_byte "$mentry"; fi
+mermaid_case "(m1) one changed byte in the vendored Mermaid entry"
+if [ "$mpresent" -eq 1 ]; then flip_byte "$mchunk"; fi
+mermaid_case "(m2) one changed byte in a vendored Mermaid chunk"
+if [ "$mpresent" -eq 1 ]; then echo 'export {};' > "$mdir/chunks/mermaid.esm.min/added-201.mjs"; fi
+mermaid_case "(m3) a file added inside the vendored Mermaid folder"
+if [ "$mpresent" -eq 1 ]; then mkdir -p assets/vendor/mermaid-0.0.1; cp "$mentry" assets/vendor/mermaid-0.0.1/mermaid.esm.min.mjs; fi
+mermaid_case "(m4) a second Mermaid build beside the pinned one"
+if [ "$mpresent" -eq 1 ]; then git rm -q "$mchunk"; fi
+mermaid_case "(m5) a vendored Mermaid chunk missing"
+if [ "$mpresent" -eq 1 ]; then git rm -q "$mentry"; fi
+mermaid_case "(m6) the vendored Mermaid entry missing"
+if [ "$mpresent" -eq 1 ]; then cp "$mentry" assets/vendor/mermaid-12.2.0.min.js; fi
+mermaid_case "(m7) the single-file Mermaid bundle back beside the split build"
+
+# (m8) a tracked symlink in place of a chunk, pointing at a file with the same bytes: the bytes match, but a symlink is not
+# the release's file, so it is refused too. The link is committed as a symlink (git mode 120000).
+if [ "$mpresent" -eq 1 ]; then
+  cp "$mchunk" ./chunk-copy-201.mjs
+  rm "$mchunk"
+  ln -s "$(realpath -m --relative-to="$(dirname "$mchunk")" ./chunk-copy-201.mjs)" "$mchunk"
 fi
+mermaid_case "(m8) a symlink in place of a vendored Mermaid chunk"
+if [ "$mpresent" -eq 1 ]; then git clean -qfd -- chunk-copy-201.mjs; fi
+
+# Cases (v4)-(v6), #201 part 1: the old single file stays in git history for good, so .gitleaksignore's one entry for it
+# (assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636) must stay valid whatever version is pinned later. (v4) a complete,
+# correctly pinned later version (the folder renamed to a made-up 12.3.0; the digest covers paths inside the folder, so it
+# stays the same) with that entry kept passes section loads. (v5) the same path with another rule name or another line
+# number is refused, naming .gitleaksignore. (v6) an entry for any other old version's file or folder is refused too.
+gl_entry='assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636'
+gl_case() { # LABEL WANT(0|1) ENTRY...: replace the entry with the given lines, run loads, judge by exit code
+  _label=$1; _want=$2; shift 2
+  { printf '%s\n' "$@"; } > .gitleaksignore
+  commit_all "$_label"
+  lint_to_out loads
+  if [ "$rc" -eq "$_want" ] && { [ "$_want" -eq 0 ] || grep -q '\.gitleaksignore' "$out"; }; then
+    echo "ok   $_label"
+  else
+    echo "FAIL $_label (exit $rc, want $_want$([ "$_want" -eq 1 ] && echo ' naming .gitleaksignore'))"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+if grep -qxF "$gl_entry" .gitleaksignore; then
+  if [ "$mpresent" -eq 1 ]; then
+    git mv "$mdir" assets/vendor/mermaid-12.3.0
+    sed -i 's#assets/vendor/mermaid-12\.2\.0/#assets/vendor/mermaid-12.3.0/#' assets/js/pads.js
+    commit_all "(v4) a later pinned version"
+    gl_case "(v4) the old single file's entry stays valid beside a later pinned version" 0 "$gl_entry"
+    git reset -q --hard HEAD~1
+  else
+    echo "FAIL (v4) the old single file's entry stays valid beside a later pinned version (cannot be judged: see (m0))"; failed=1
+  fi
+else
+  echo "FAIL (v4) .gitleaksignore no longer holds $gl_entry, so the cases on it cannot be judged"; failed=1
+fi
+gl_case "(v5a) the old file's entry with another rule name fails" 1 "$gl_entry" 'assets/vendor/mermaid-12.2.0.min.js:aws-access-token:636'
+gl_case "(v5b) the old file's entry with another line number fails" 1 "$gl_entry" 'assets/vendor/mermaid-12.2.0.min.js:generic-api-key:637'
+gl_case "(v6a) an entry for another version's old single file fails" 1 "$gl_entry" 'assets/vendor/mermaid-0.0.1.min.js:generic-api-key:636'
+gl_case "(v6b) an entry for another version's folder fails" 1 "$gl_entry" 'assets/vendor/mermaid-0.0.1/mermaid.esm.min.mjs:generic-api-key:1'
 
 # Case (v3), #102: .gitleaksignore names the Mermaid bundle by path, so a bump that leaves it on the old version
 # fails section "loads", naming .gitleaksignore.
@@ -3119,6 +3202,111 @@ galaxy_case "(gal10) a galaxy*.webp with a newline in its name" 1 'holds a newli
 name=$(printf 'assets/img/docs/galaxy\na\t.webp_'); name=${name%_}
 printf 'other bytes, a newline and a tab in the name' > "$name"
 galaxy_case "(gal11) a galaxy*.webp with a newline and a tab in its name" 1 'holds a newline'
+
+# Cases for #186 and #199 (the eleventh audit's ALL-F4, SEC-1 and ALL-F1): the built languages are the ones in
+# tools/i18n/languages.json (built: true), and three hand-kept copies of that list must follow it.
+# langs_built: the built languages, from the list, one line
+langs_built() {
+  node -e 'const l = require("./tools/i18n/languages.json"); console.log(Object.keys(l).filter((k) => l[k] && l[k].built === true).join(" "))'
+}
+# Cases (lm1)-(lm2), ALL-F4: the language menu in index.html (the <nav class="langs"> list) has a link for each built
+# language, no more and no fewer. The pages are rebuilt from index.html (node tools/pages.mjs) after the edit, so the
+# case is judged by the menu check, not by a stale generated page. The checks live in the csp section, which alone runs; the refusal must name the menu and the language.
+menu_case() {
+  node -e '
+    const fs = require("fs"); let t = fs.readFileSync("index.html", "utf8"); const n = process.argv[1] === "drop"
+      ? t.replace(/<li><a data-lang="ja"[^]*?<\/a><\/li>/, "")
+      : t.replace("</ul></nav>", "<li><a href=\"./\" data-lang=\"xx\" hreflang=\"xx\" lang=\"xx\">XX · Test</a></li></ul></nav>");
+    if (n === t) process.exit(1); fs.writeFileSync("index.html", n);
+  ' "$2" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
+  node tools/pages.mjs > /dev/null
+  commit_all "$1"
+  lint_to_out csp
+  if [ "$rc" -eq 1 ] && grep -i 'menu' "$out" | grep -q "$3"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 with a line naming the language menu and $3)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+menu_case "(lm1) a built language (ja) missing from the menu in index.html" drop ja
+menu_case "(lm2) a language that is not built (xx) in the menu in index.html" add xx
+
+# Cases (lp1)-(lp5), SEC-1: the policy meta, the outside-load check and the inline-handler check judge every built
+# language's page, taken from the list, not index.html and de/index.html alone. A fault planted in the page is made
+# by hand (the page is then not what tools/pages.mjs writes, so the cases run the one section that judges it: csp for
+# the policy and the handlers, loads for an outside load) and must be refused naming that page. (lp0) is the control:
+# the same fault in de/index.html, which the checks already cover.
+lang_fault() {
+  case "$1" in
+    handler) node -e 'const fs = require("fs"); const f = process.argv[1]; const t = fs.readFileSync(f, "utf8"); const n = t.replace(/<a data-lang=/, "<a onclick=\"void 0\" data-lang="); if (n === t) process.exit(1); fs.writeFileSync(f, n)' "$2/index.html" ;;
+    policy) node -e 'const fs = require("fs"); const f = process.argv[1]; const t = fs.readFileSync(f, "utf8"); const n = t.replace(/(script-src )/, "$1\x27unsafe-inline\x27 "); if (n === t) process.exit(1); fs.writeFileSync(f, n)' "$2/index.html" ;;
+    load) plant x "$2/index.html" '<script src="https://cdn.example.invalid/x.js"></script>' ;;
+    ref) plant x "$2/index.html" '<script src="orbit-missing-199.js"></script>' ;;
+    gaia) plant x "$2/index.html" '<p>Picture credit: Gaia DPAC</p>' ;;
+  esac
+}
+lang_case() {
+  lang_fault "$2" "$3" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
+  commit_all "$1"
+  lint_to_out "$4"
+  if [ "$rc" -eq 1 ] && grep "$3/index.html" "$out" | grep -q -- "$5"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 with a line naming $3/index.html and \"$5\")"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+lang_case "(lp0) an inline handler in de/index.html (control)" handler de csp "inline event handler"
+lang_case "(lp1) an outside script load in ja/index.html" load ja loads "loads "
+lang_case "(lp2) a changed policy meta (script-src 'unsafe-inline') in ja/index.html" policy ja csp "unsafe-inline"
+for l in $(langs_built); do
+  lang_case "(lp3) an inline handler in $l/index.html" handler "$l" csp "inline event handler"
+done
+# (lp4) a language added to the list later: the same fault in its page is refused, named from the list
+node -e 'const fs = require("fs"); const f = "tools/i18n/languages.json"; const l = JSON.parse(fs.readFileSync(f, "utf8")); l.xx = { ...l.ja, name: "Test", english: "Test" }; fs.writeFileSync(f, JSON.stringify(l, null, 1) + "\n")'
+cp -R ja xx
+commit_all "(lp4) a language xx added to the list, its page a copy of ja"
+lang_case "(lp4) an inline handler in the page of a language added to the list (xx)" handler xx csp "inline event handler"
+git reset -q --hard HEAD~1
+
+# Cases (la1)-(la2), ALL-F1: the allowlist entry in .private-details-allow.toml for each language's install page
+# (the alternation in ^(de|fr|…)/index\.html$) names exactly the built languages: one dropped from it, or one
+# not built added to it, fails and names the file and the language.
+allow_case() {
+  node -e '
+    const fs = require("fs"); const f = ".private-details-allow.toml"; const t = fs.readFileSync(f, "utf8");
+    const n = t.replace(/\^\(de\|[^)]*\)\/index/, (m) => process.argv[1] === "drop" ? m.replace("|ar", "") : m.replace(")/index", "|ko)/index"));
+    if (n === t) process.exit(1); fs.writeFileSync(f, n);
+  ' "$2" || { echo "FAIL $1 (the test edit did not apply)"; failed=1; return; }
+  commit_all "$1"
+  lint_to_out csp
+  if [ "$rc" -eq 1 ] && grep '\.private-details-allow\.toml' "$out" | grep -qw "$3"; then
+    echo "ok   $1 fails"
+  else
+    echo "FAIL $1 fails (exit $rc, want 1 with a line naming .private-details-allow.toml and $3)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+allow_case "(la1) a built language (ar) missing from the allowlist entry" drop ar
+allow_case "(la2) a language that is not built (ko) in the allowlist entry" add ko
+
+# Cases (lr0)-(lr2) and (lg0)-(lg2), #199: the local src/href check (refs section) and the Gaia licence check (milkyway
+# section) judge every built language's page, not index.html and de/index.html alone. Each fault is planted by hand in one
+# page and the case runs the one section that judges it; the refusal must be the whole line for that page. (lr0) and (lg0)
+# are the controls: the same fault in de/index.html, which both checks already cover.
+lang_case "(lr0) a missing local script in de/index.html (control)" ref de refs "-> orbit-missing-199.js is missing"
+lang_case "(lr1) a missing local script in ja/index.html" ref ja refs "-> orbit-missing-199.js is missing"
+lang_case "(lr2) a missing local script in ar/index.html" ref ar refs "-> orbit-missing-199.js is missing"
+lang_case "(lg0) a Gaia mention in de/index.html (control)" gaia de milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
+lang_case "(lg1) a Gaia mention in fr/index.html" gaia fr milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
+lang_case "(lg2) a Gaia mention in zh-Hans/index.html" gaia zh-Hans milkyway "still mentions Gaia or its CC BY-NC 3.0 IGO licence"
 
 rm -f "$cspjs"
 

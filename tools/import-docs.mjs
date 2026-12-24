@@ -1,8 +1,8 @@
 /*
  * The docs, imported. Each source is a markdown file in one of Orbit's
  * repositories; this fetches it, sets it in the site's own type, and writes
- * it as a page the docs landing can read — one JSON per source, and an index
- * of every section for the chart and the search.
+ * it as a page the docs landing can read — one JSON per source, an index of
+ * every section for the chart, and search.json, their text for the search (#201).
  *
  *   node tools/import-docs.mjs            fetches from GitHub
  *   node tools/import-docs.mjs --from DIR reads a local checkout instead
@@ -16,23 +16,32 @@
  * nothing the Orbit app uses may load from an outside source (owner,
  * 2026-10-20). A picture not copied becomes a link to it, and is warned of.
  *
+ * Each page has a table of its PNG, JPEG and WebP pictures, `pictures`: their
+ * size and the width of a smaller copy, img/<16 hex>-<width>.webp, lossless and
+ * at most 1440 wide, made only when it is smaller than the original and loses no
+ * colour or movement, and made again when its pixels are not the original's (#201;
+ * tools/ci/docs-shape.mjs has the format). It is kept out of the sections' html,
+ * whose hash decides what is translated again.
+ *
  * Every warning is also written to import-warnings.txt (#82), always, empty when
  * there are none: one per line, repo<TAB>path<TAB>kind<TAB>message, the message
  * made log-safe and cut to 300 characters; at most 200 lines and 64 KiB (the
  * first ones, then one line of kind `more` saying how many were left out). The
  * publish job refuses a file outside those rules, so the import keeps to them.
  *
- * Needs `marked` (npm ci --prefix tools --ignore-scripts). Nothing here runs
+ * Needs `marked` and `sharp` (npm ci --prefix tools --ignore-scripts). Nothing here runs
  * on the site.
  */
 import { marked } from "marked";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import sharp from "sharp";
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sanitiseHtml } from "./sanitise-html.mjs";
 import { offMarkup } from "./ci/docs-markup.mjs";
-import { plain, cleanAddress, schemeOf, resolveLink, droppedBlockWarning, logSafe, slugger, rawHeading, pictureFile, pictureName, picturesUsed, MAX_PICTURE_BYTES_TOTAL } from "./import-docs-lib.mjs";
+import { MAX_COPY_BYTES_TOTAL } from "./ci/docs-shape.mjs";
+import { plain, cleanAddress, schemeOf, resolveLink, droppedBlockWarning, logSafe, slugger, rawHeading, pictureFile, pictureName, pictureType, pngChunks, picturesUsed, MAX_PICTURE_BYTES_TOTAL } from "./import-docs-lib.mjs";
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : null; };
 const OUT = arg("--out") ?? join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "docs");
@@ -42,10 +51,14 @@ const MAX_WARNING_LINES = 200, MAX_WARNING_BYTES = 65536, MAX_WARNING_MESSAGE = 
 /* a picture's size, as docs-shape.mjs and the publish job check it, how many one source may copy and how many it
    may try to fetch, missing ones included (audit 5, S4); all pictures together are MAX_PICTURE_BYTES_TOTAL (S2) */
 const MAX_PICTURE = 1048576, MAX_PICTURES = 16, MAX_PICTURE_TRIES = 32;
+/* a picture's table entry and smaller copy: the widest copy and the longest side docs-shape.mjs allows, the tallest WebP
+   there can be, and the most pixels and seconds spent on one reading or encoding, whose bytes are another repository's */
+const COPY_WIDTH = 1440, MAX_SIDE = 20000, MAX_WEBP_SIDE = 16383, MAX_PIXELS = 50_000_000, MAX_SECONDS = 120;
 
 /* the sources: a slug for the route, the constellation's name and colour,
    where the file lives, and for the README, where the page should begin */
 export const SOURCES = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-sources.json"), "utf8"));
+for (const s of SOURCES) if (s.slug === "index" || s.slug === "search") { console.error(`import-docs: a source is called ${s.slug}, the name of a file the import writes itself`); process.exit(1); }
 
 const localRoot = arg("--from");
 
@@ -206,12 +219,69 @@ function render(md, src, bySourcePath, pics) {
   return { title, sections };
 }
 
+/* a picture's pixels as a browser would show them: turned, 8-bit sRGB with alpha, black where nothing shows (a lossless
+   WebP drops an opaque alpha and may change a colour under full transparency); `shape` may resize it first */
+async function pixels(bytes, limit, shape = (p) => p) {
+  const { data, info } = await shape(sharp(bytes, { limitInputPixels: limit, ignoreIcc: true }).autoOrient())
+    .toColourspace("srgb").ensureAlpha().raw({ depth: "uchar" }).timeout({ seconds: MAX_SECONDS }).toBuffer({ resolveWithObject: true });
+  for (let i = 3; i < data.length; i += 4) if (!data[i]) data[i - 3] = data[i - 2] = data[i - 1] = 0;
+  return { data, width: info.width, height: info.height };
+}
+/* the bytes of the copy already there, if it is a still, plain WebP file under `max` bytes with exactly these pixels, else
+   null; no more pixels than these are ever decoded */
+async function goodCopy(file, want, max) {
+  try {
+    const st = await lstat(file);
+    if (!st.isFile() || st.size >= max) return null;
+    const had = await readFile(file), limit = want.width * want.height;
+    if (pictureType(had) !== "webp") return null;
+    const meta = await sharp(had, { limitInputPixels: limit }).metadata();
+    if (meta.pages > 1 || meta.hasProfile || meta.exif || meta.width !== want.width || meta.height !== want.height) return null;
+    return (await pixels(had, limit)).data.equals(want.data) ? had : null;
+  } catch { return null; }
+}
+/* a picture's entry in its page's table, { w, h, v }, with its copy put in `copies` (name -> bytes, null for a good one
+   already there, which is not encoded again), or why it has none: it cannot be read. One that can be read but whose copy
+   cannot be made, or not in time, has v empty. Lossless: a lossy copy banded the dark skies (owner, 2026-12-24) */
+const copies = new Map();
+let copied = 0; /* the bytes of every copy, all pages together */
+async function sizeOf(name, bytes) {
+  let meta, want;
+  try {
+    meta = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).metadata();
+    const { width: w, height: h } = meta.autoOrient;
+    if (w * h > MAX_PIXELS) return { why: `has more than ${MAX_PIXELS} pixels` };
+    if (Math.max(w, h) > MAX_SIDE) return { why: `has a side of more than ${MAX_SIDE} pixels` };
+    want = await pixels(bytes, MAX_PIXELS, (p) => p.resize({ width: Math.min(w, COPY_WIDTH) }));
+  } catch (e) { return { why: `cannot be read (${String(e?.message).split("\n")[0].slice(0, 80)})` }; }
+  const { width: w, height: h } = meta.autoOrient, none = { entry: { w, h, v: [] } };
+  /* a copy would be a moving picture's first frame alone, and would lose the data these colours depend on */
+  const png = meta.format === "png" ? pngChunks(bytes) : new Map(), gamma = png.get("gAMA");
+  if (meta.pages > 1 || png.has("acTL")) return none;
+  if (meta.hasProfile || png.has("iCCP") || (gamma && !png.has("sRGB") && !(gamma.length === 4 && gamma.readUInt32BE() === 45455))) return none;
+  if (want.height > MAX_WEBP_SIDE) return none;
+  const copy = `${name.slice(0, 16)}-${want.width}.webp`, had = await goodCopy(join(IMG, copy), want, bytes.length);
+  const made = had ?? await sharp(want.data, { raw: { width: want.width, height: want.height, channels: 4 } })
+    .webp({ lossless: true, effort: 6 }).timeout({ seconds: MAX_SECONDS }).toBuffer().catch(() => null);
+  if (!made || made.length >= bytes.length || copied + made.length > MAX_COPY_BYTES_TOTAL) return none;
+  copied += made.length;
+  copies.set(copy, had ? null : made);
+  return { entry: { w, h, v: [want.width] } };
+}
+/* a file written only when its bytes change; true if they did */
+async function put(file, body) {
+  if ((await readFile(file).catch(() => null))?.equals(Buffer.from(body))) return false;
+  await writeFile(file, body);
+  return true;
+}
+
+const IMG = join(OUT, "img");
 const bySourcePath = new Map(SOURCES.map((s) => [`${s.repo}:${s.path}`, s]));
 await mkdir(OUT, { recursive: true });
-const index = { generated: new Date().toISOString(), sources: [] };
+const index = { generated: new Date().toISOString(), sources: [] }, search = { sources: [] };
 let changed = false;
 /* the pictures copied, "<repo>:<path>" -> name, and each name's bytes; why one could not be */
-const map = new Map(), bytesOf = new Map(), why = new Map(), used = new Set();
+const map = new Map(), bytesOf = new Map(), why = new Map(), used = new Set(), sizes = new Map();
 let total = 0; /* the bytes of every picture copied, all sources together */
 for (const src of SOURCES) {
   const md = await fetchSource(src);
@@ -244,28 +314,41 @@ for (const src of SOURCES) {
   /* what the publish job will refuse fails here, where it was written: a marked upgrade that writes something new
      breaks the import, not the publish */
   for (const s of page.sections) { const off = offMarkup(s.html); if (off) throw new Error(`${src.repo}/${src.path}: section ${s.id} carries ${off}`); }
-  for (const s of page.sections) for (const n of picturesUsed(s.html)) used.add(n);
+  const pictures = {};
+  for (const n of new Set(page.sections.flatMap((s) => [...picturesUsed(s.html)]))) {
+    used.add(n);
+    if (n.endsWith(".gif")) continue;
+    if (!sizes.has(n)) sizes.set(n, await sizeOf(n, bytesOf.get(n)));
+    const { entry, why: reason } = sizes.get(n);
+    if (entry) pictures[n] = entry;
+    else warn(src, "picture-not-sized", `picture ${[...own].find(([, name]) => name === n)[0]} ${reason}; shown without its size or a smaller copy`);
+  }
   const doc = { slug: src.slug, name: src.name, c: src.c, title: page.title, repo: src.repo, path: src.path, sections: page.sections };
-  const file = join(OUT, `${src.slug}.json`), body = JSON.stringify(doc);
-  if (await readFile(file, "utf8").catch(() => "") !== body) changed = true;
-  await writeFile(file, body);
+  if (Object.keys(pictures).length) doc.pictures = pictures;
+  if (await put(join(OUT, `${src.slug}.json`), JSON.stringify(doc))) changed = true;
   index.sources.push({ slug: src.slug, name: src.name, c: src.c, title: page.title, repo: src.repo, path: src.path,
-    sections: page.sections.map((s) => ({ id: s.id, title: s.title, summary: s.summary, text: s.text, subs: s.subs })) });
+    sections: page.sections.map((s) => ({ id: s.id, title: s.title, summary: s.summary, subs: s.subs })) });
+  search.sources.push({ slug: src.slug, sections: page.sections.map((s) => ({ id: s.id, text: s.text })) });
   console.log(`${src.slug}: ${page.sections.length} sections, ${page.sections.reduce((n, s) => n + s.html.length, 0)} bytes`);
 }
 /* the stamp says when the docs last changed, not when the import last ran:
    an unchanged import keeps the old one, so it changes nothing and the
-   nightly job has nothing to merge (#17) */
+   nightly job has nothing to merge (#17). A missing search.json is no change
+   (the nightly job removes it first): its text is the pages' own */
 const before = await readFile(join(OUT, "index.json"), "utf8").then(JSON.parse, () => null);
 if (!changed && before && JSON.stringify(before.sources) === JSON.stringify(index.sources)) index.generated = before.generated;
-await writeFile(join(OUT, "index.json"), JSON.stringify(index));
-/* img/ holds exactly the pictures the pages use: the same bytes keep their file, an unused one is removed */
-const IMG = join(OUT, "img");
+await put(join(OUT, "index.json"), JSON.stringify(index));
+await put(join(OUT, "search.json"), JSON.stringify(search));
+/* img/ holds exactly the pictures the pages use and the copies their tables name: the same bytes keep their file,
+   an unused one is removed */
 for (const n of bytesOf.keys()) if (!used.has(n)) bytesOf.delete(n);
 if (bytesOf.size) await mkdir(IMG, { recursive: true });
-for (const f of await readdir(IMG).catch(() => [])) if (!bytesOf.has(f)) await rm(join(IMG, f), { recursive: true, force: true });
-for (const [name, b] of bytesOf) if (!(await readFile(join(IMG, name)).catch(() => null))?.equals(b)) await writeFile(join(IMG, name), b);
+for (const f of await readdir(IMG).catch(() => [])) if (!bytesOf.has(f) && !copies.has(f)) await rm(join(IMG, f), { recursive: true, force: true });
+for (const [name, b] of bytesOf) await put(join(IMG, name), b);
+/* what stood under a new copy's name was no usable copy, or a link: it goes first */
+for (const [name, b] of copies) if (b) { await rm(join(IMG, name), { recursive: true, force: true }); await writeFile(join(IMG, name), b); }
 if (!bytesOf.size) await rm(IMG, { recursive: true, force: true });
+console.log(`img: ${bytesOf.size} pictures, ${copies.size} smaller copies of ${copied} bytes`);
 console.log(`index: ${index.sources.reduce((n, s) => n + s.sections.length, 0)} sections in ${index.sources.length} sources`);
 
 /* the warnings file, written always: all the warnings if they fit the line and byte caps; else the first ones

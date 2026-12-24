@@ -201,7 +201,7 @@ export function rememberFit({ fit, ms, skipped = false, how = "tested" }) {
 /** @type {boolean | undefined} */
 let drawn;
 /** @returns {string | null} why the page draws it, or null for the worker */
-function drawnWhy() {
+export function drawnWhy() {
   if (!settings.fonts?.length) return "the host gave the worker no fonts to write with";
   const asked = flag("draw");
   if (asked === "page") return "asked for (draw=page)";

@@ -175,7 +175,7 @@ body.withdrawing .langs{animation:chromeout .45s ease both}
 /* the door's notice is small print: at the foot, above the credit line, on every width */
 #door .ai-notice{top:auto;bottom:52px}
 @media (max-width:599.98px){
-  .ai-notice{max-width:calc(100% - 32px);width:auto}
+  .ai-notice{max-width:calc(100% - 32px)}
   .pad .ai-notice{top:auto;bottom:16px}
   /* the install pad's credit and foot hold its last 60px: the notice stands above them */
   #installpad .ai-notice{bottom:68px}
@@ -592,11 +592,14 @@ body.dispersing .transport{opacity:0}
 .planet{position:absolute;left:50%;top:50%;width:0;height:0;outline:0;text-decoration:none;color:#8791b3}
 .planet .spin{position:absolute;left:0;top:0;width:0;height:0;animation:spinback var(--dur) linear infinite;animation-delay:var(--delay);will-change:transform}
 .planet .spin i{position:absolute;left:0;top:calc(-1 * var(--r) * var(--u));transform:translate(-50%,-50%);border-radius:50%;box-sizing:border-box}
-.planet .hit{width:calc(30 * var(--u));height:calc(30 * var(--u));cursor:pointer}
+.planet .hit{width:max(44px,calc(30 * var(--u)));height:max(44px,calc(30 * var(--u)));cursor:pointer}
 .planet .halo{width:calc(15.2 * var(--u));height:calc(15.2 * var(--u));border:max(1px,calc(.6 * var(--u))) solid #4a5468;transition:border-color .25s;pointer-events:none}
 .planet .body{width:calc(8.4 * var(--u));height:calc(8.4 * var(--u));background:var(--c);transition:transform .25s,box-shadow .25s;pointer-events:none}
 .planet .tag{position:absolute;left:0;top:0;white-space:nowrap;font:500 max(9.5px,calc(4.6 * var(--u))) "JetBrains Mono",monospace;letter-spacing:calc(.9 * var(--u));text-transform:uppercase;color:#8791b3;
   text-shadow:0 0 2px #04060e,0 0 4px #04060e,0 0 8px #04060e;transition:color .25s;will-change:transform;pointer-events:none}
+/* the name opens its planet, but only once the way is ready, and its reach stays clear of the button */
+#door .planet.ready .tag{pointer-events:auto;cursor:pointer}
+.planet .tag::after{content:"";position:absolute;inset:-12px -8px}
 .planet:hover .spin,.planet:focus-visible .spin{animation-play-state:paused}
 .planet:hover .body,.planet:focus-visible .body{transform:translate(-50%,-50%) scale(1.24);box-shadow:0 0 6px var(--c)}
 .planet:hover .halo,.planet:focus-visible .halo{border-color:var(--c)}
@@ -659,9 +662,10 @@ body.withdrawing .pad .doorfoot{animation:chromeout .45s ease both}
 .pad.docs .entry small{grid-column:1;font:12.5px/1.5 var(--ui);color:var(--ink-mid)}
 .pad.docs .entry .where{grid-column:2;grid-row:1/3;align-self:center;font:10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
 .pad.docs mark{background:none;color:var(--accent-text);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 50%,transparent);text-underline-offset:3px}
+.pad.docs .none{padding:13px 16px;border:1px solid var(--line-soft);border-radius:12px;background:var(--panel)}
 .pad.docs .none p{font:14px/1.6 var(--ui);color:var(--ink-mid);margin:0}
 .pad.docs .none a{color:var(--accent-text)}
-.pad.docs .doorfoot.by{position:static;margin:20px 0 0}
+.pad.docs .doorfoot.by{position:static;margin:20px 0 0;padding-bottom:18px}
 /* arrives as the sky does: the search condenses out of the light, the index with the instrument */
 body.bare .pad.docs .index>:not(.search):not(.skymap),body.bare .pad.docs .doorfoot{opacity:0}
 body.bare .pad.docs .skymap:not(:has(.chart.settled)){opacity:0}
@@ -722,7 +726,8 @@ body.departing #infopad.formed{z-index:37}
 .pad.info h2{font:600 clamp(30px,4.2vw,54px)/1.02 var(--display);letter-spacing:-.025em;color:var(--ink);margin:0 0 22px;text-wrap:balance}
 .pad.info h2.huge{font-size:clamp(34px,5.6vw,72px)}
 .pad.info h3{font:600 16px var(--display);color:var(--ink);margin:16px 0 8px}
-.pad.info p{font:16px/1.7 var(--ui);color:var(--ink-mid);margin:0 0 14px;max-width:52ch;text-wrap:pretty}
+/* not the translation notice, a paragraph too; :where keeps the rule as weak as it was, so p.big still wins */
+.pad.info p:where(:not(.ai-notice)){font:16px/1.7 var(--ui);color:var(--ink-mid);margin:0 0 14px;max-width:52ch;text-wrap:pretty}
 .pad.info p.big{font:500 clamp(19px,2vw,24px)/1.4 var(--display);color:var(--ink);max-width:30ch;letter-spacing:-.01em;margin:0 0 18px}
 .pad.info .centre{text-align:center;margin-left:auto;margin-right:auto}
 .pad.info .stage{margin:0;position:relative;display:grid;place-items:center}
@@ -870,6 +875,13 @@ body.dispersing .pad.info .sun{animation:disperse .8s cubic-bezier(.5,0,.9,.45) 
 /* a portrait screen: the flight rests further out there (engine.js: PATH_TALL), the whole spiral filling the height,
    and the page wears that sky, drawn the same way (tools/docsky.cjs --tall) */
 @media (max-aspect-ratio:10/11){.pad.docs .milky{background-image:url(img/docs/milkyway-sky-tall.webp)}}
+/* a phone or tablet: while the box has text, what it found comes first, above the chart */
+@media (max-width:1099.98px){
+  .pad.docs .index:has(.search input:not(:placeholder-shown)){display:flex;flex-direction:column}
+  .pad.docs .index:has(.search input:not(:placeholder-shown)) .results{order:1}
+  .pad.docs .index:has(.search input:not(:placeholder-shown)) .skymap{order:2}
+  .pad.docs .index:has(.search input:not(:placeholder-shown)) .stamp{order:3}
+}
 /* the docs' chart: the sources as constellations across the sky */
 .pad.docs .skymap{margin:26px -40px 6px;position:relative}
 /* wide: the chart is the whole top of the page, ruled edge to edge, the
@@ -880,7 +892,7 @@ body.dispersing .pad.info .sun{animation:disperse .8s cubic-bezier(.5,0,.9,.45) 
   .pad.docs .index{position:relative;width:min(640px,calc(100% - 40px));padding-top:clamp(110px,18svh,200px)}
   .pad.docs .index>:not(.skymap){position:relative;z-index:1}
   .pad.docs .index>.corner{text-align:center}
-  .pad.docs h1{margin:0 auto 30px;text-align:center;font-size:clamp(34px,3.3vw,50px)}
+  .pad.docs .index>h1{margin:0 auto 30px;text-align:center;font-size:clamp(34px,3.3vw,50px)}
   .pad.docs .keys{justify-content:center;margin-bottom:22px}
   .pad.docs .skymap{position:absolute;top:0;left:calc(50% - 50vw);width:100vw;margin:0;z-index:0;pointer-events:none}
   .pad.docs .skymap .star,.pad.docs .skymap .con .name{pointer-events:auto}
@@ -969,7 +981,13 @@ body.dispersing .pad.info .sun{animation:disperse .8s cubic-bezier(.5,0,.9,.45) 
 
 /* ══ THE READER: a source from the repositories, set as a page ══ */
 .pad.docs .stamp{margin:8px 0 22px;text-align:center;font:12px var(--mono);letter-spacing:.08em;color:var(--ink-faint)}
+.pad.docs .stamp,.pad.docs .keys::before,.pad.docs .results h4,.pad.docs .hint{color:var(--ink-mid);text-shadow:0 0 2px var(--bg),0 0 5px var(--bg),0 0 11px var(--bg)}
 .pad.docs .reader{--c:var(--accent);width:min(1060px,calc(100% - 40px));margin:0 auto;padding:88px 0 60px}
+/* the corner links stay over the text: a taller fade, solid for most of it, and the text at rest starts below it (after the base and 700px rules it must beat) */
+@media (max-width:1099.98px){
+  .pad .topfade{height:112px;background:linear-gradient(to bottom,var(--bg) 70%,transparent)}
+  .pad.docs .reader,.pad.docs .index{padding-top:112px}
+}
 .pad.docs .reader.in{animation:chromein .5s ease both}
 .pad.docs .readhead .from{display:block;margin-bottom:14px;color:var(--c);text-shadow:none}
 .pad.docs .readhead .todocs{background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--ink-quiet);cursor:pointer}
@@ -981,7 +999,7 @@ body.dispersing .pad.info .sun{animation:disperse .8s cubic-bezier(.5,0,.9,.45) 
 .pad.docs .readgrid{display:grid;grid-template-columns:minmax(0,720px) 240px;gap:56px;align-items:start}
 .pad.docs .onpage{position:sticky;top:96px;order:2}
 .pad.docs .onpage .corner{display:block;margin-bottom:6px}
-.pad.docs .pagechart{display:block;width:100%;height:auto;overflow:visible}
+.pad.docs .pagechart{direction:ltr;display:block;width:100%;height:auto;overflow:visible}
 .pad.docs .pagechart .lines line{stroke:var(--c);stroke-opacity:.38;stroke-width:1}
 .pad.docs .pagechart.drawn .lines line{animation:drawline .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(90ms * var(--i))}
 .pad.docs .pagechart .pstar{cursor:pointer;outline:0}
@@ -1095,13 +1113,13 @@ body.withdrawing .pad.docs .reader{animation:chromeout .45s ease both}
 #installpad .made{direction:ltr;unicode-bidi:isolate;text-align:left;margin:14px 0 0 18px;font:11.5px/1.5 var(--mono);letter-spacing:.06em;color:rgba(231,226,246,.5);text-shadow:0 1px 12px rgba(0,0,0,.6)}
 #installpad .from{margin:16px 2px 0;font:13.5px/1.6 var(--ui);color:rgba(214,210,232,.7);max-width:46ch}
 #installpad .from code{font:12.5px var(--mono);color:rgba(236,232,248,.85)}
-#installpad .doorfoot.by{z-index:3;color:rgba(214,210,232,.55)}
-#installpad .credit{position:absolute;z-index:3;right:24px;bottom:calc(18px + env(safe-area-inset-bottom,0px));margin:0;font:9px/1.4 var(--mono);letter-spacing:.06em;color:rgba(214,210,232,.3);max-width:calc(100% - 48px);text-align:right}
+#installpad .doorfoot.by{z-index:3;color:rgba(236,232,248,.8);text-shadow:0 0 2px #05040a,0 0 6px #05040a,0 0 12px #05040a}
+#installpad .credit{position:absolute;z-index:3;right:24px;bottom:calc(18px + env(safe-area-inset-bottom,0px));margin:0;font:9px/1.4 var(--mono);letter-spacing:.06em;color:rgba(214,210,232,.6);text-shadow:0 0 2px #05040a,0 0 6px #05040a,0 0 12px #05040a;max-width:calc(100% - 48px);text-align:right}
 #installpad .credit a{color:inherit;text-decoration:none;transition:color .2s}
 #installpad .credit a:hover{color:rgba(236,232,248,.8)}
 #installpad.forming .credit{opacity:0}
 @media (max-width:599.98px){#installpad .credit{bottom:calc(46px + env(safe-area-inset-bottom,0px))}}
-#installpad .doorfoot.by a{color:rgba(214,210,232,.75)}
+#installpad .doorfoot.by a{color:rgba(236,232,248,.95)}
 @media (max-aspect-ratio:10/11){
   #installpad .scrim{background:linear-gradient(180deg,rgba(3,4,10,.6),rgba(3,4,10,.2) 45%,transparent 60%)}
   #installpad .words{top:clamp(76px,12svh,140px)}
@@ -1186,6 +1204,13 @@ html.rich .planets .trdot .trail{display:block;position:absolute;left:calc(-75 *
   background:conic-gradient(from -50deg,rgba(255,214,140,0) 0deg,rgba(255,214,140,.08) 50deg,rgba(255,222,160,.75) 108deg,rgba(255,222,160,0) 109deg);
   -webkit-mask:radial-gradient(closest-side,transparent 92.4%,#000 95.4%,#000 96.6%,transparent 99.6%);mask:radial-gradient(closest-side,transparent 92.4%,#000 95.4%,#000 96.6%,transparent 99.6%)}
 
+/* the goodbye on a phone: no release tag, and the way back in where it stands without one (door.css drops it to make
+   room). Below 480px the ring is too small for the name, the tag and a translated button (German, Spanish) */
+@media (max-width:479.98px){
+  #dusk .lockup .release{display:none}
+  #dusk:not(.asdawn) .lockup:has(.release) .gate-wrap{transform:translateY(min(74px,15vw))}
+}
+
 /* ══ MAINTENANCE (html[data-maintenance]): the door alone ═══════════════════════════════════════════════
    The planets turn on their orbits but are only the picture: no names, no rings about them, nothing to press.
    In place of the way in, the message ("Launching soon", "Back shortly"): a quiet line in the lockup's own gold,
@@ -1264,4 +1289,5 @@ pre,code,kbd,.cmd,.theline,.addr{direction:ltr;unicode-bidi:isolate;text-align:s
 :lang(ar){--ui:system-ui,'Segoe UI','Noto Sans Arabic','Noto Naskh Arabic',sans-serif;--display:var(--ui)}
 :lang(ar) .corner,:lang(ar) .langs button,:lang(ar) .pad.docs .results h4,:lang(ar) .pad.docs .readnav a b,:lang(ar) .pad.docs .body th,
 :lang(ar) .pad.docs .keys::before,:lang(ar) .pad.docs .hint,:lang(ar) .pad.docs .stamp,:lang(ar) .pad.docs .results h4 .linkish,
-:lang(ar) .pad.docs .body figure.diagram figcaption,:lang(ar) .handle,:lang(ar) .transport .name,:lang(ar) .horizon{letter-spacing:0;font-size:12px}
+:lang(ar) .planet .tag,:lang(ar) .pad.docs .body figure.diagram figcaption,:lang(ar) .handle,:lang(ar) .transport .name,:lang(ar) .horizon{letter-spacing:0;font-size:12px}
+:lang(ar) .loginchrome .lockup .name{font-family:'Space Grotesk',var(--ui)}

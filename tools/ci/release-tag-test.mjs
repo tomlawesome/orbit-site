@@ -6,7 +6,8 @@
  *     C that word if it is alpha, beta or preview, else "build"; anything after the first whitespace is the build,
  *     <span class="build">…</span> after "W ";
  *   - the tag is TEXT, escaped: no element and no attribute can come out of it, by the channel word or the build.
- * The site passes no tag, so index.html must not change (`node tools/door-markup.mjs --check`).
+ * The site passes the tag `alpha` (#203; it passed none under #63), so index.html, as the tool writes it, holds exactly
+ * two release tags, the door's and the dusk's (`node tools/door-markup.mjs --check` exits 0).
  *
  *   node tools/ci/release-tag-test.mjs
  *
@@ -159,10 +160,14 @@ check("5. the Markup section lists tag in duskMarkup's options", /duskMarkup\(\{
 }
 check("5. the stylesheet contract lists .release", /\.release\b/.test(sec("### Stylesheet", "### What the folder touches")), ".release in the Stylesheet section");
 
-/* ---- 6. the site passes no tag: its page is unchanged ---- */
+/* ---- 6. the site passes alpha (#203): its page is as the writer writes it, with the door's tag and the dusk's ---- */
 const r = spawnSync(process.execPath, [join(root, "tools", "door-markup.mjs"), "--check"], { encoding: "utf8", cwd: root });
 check("6. index.html is unchanged by the writer (--check exits 0)", r.status === 0, `exit ${r.status}: ${(r.stdout + r.stderr).trim().split("\n")[0]}`);
-check("6. index.html has no .release", !/class="release"/.test(readFileSync(join(root, "index.html"), "utf8")), "none in the page");
+{
+  const tags = readFileSync(join(root, "index.html"), "utf8").match(/<div class="release" data-channel="alpha">alpha<\/div>/g) || [];
+  const all = readFileSync(join(root, "index.html"), "utf8").match(/class="release"/g) || [];
+  check("6. index.html holds exactly two alpha tags (door and dusk), and no other .release", tags.length === 2 && all.length === 2, `${tags.length} alpha tags, ${all.length} .release in the page`);
+}
 /* ---- 7. review fixes: only a string is a tag ---- */
 for (const [name, sf] of Object.entries(SURFACES)) {
   for (const [label, v] of [["false", false], ["0", 0], ["null", null], ["{}", {}], ["[]", []], ["true", true], ["1", 1]]) {
@@ -228,7 +233,9 @@ if (base) {
   check("10. .release: line-height is declared after the font shorthand (which would reset it)", fi >= 0 && li >= 0 && li > fi, `font at ${fi}, line-height at ${li}`);
 }
 
-/* ---- 11. the README says who passes a tag: the site none, Orbit its own (in either tense, so it holds once Orbit does) ---- */
-check("11. the README says the site passes no tag", /the\s+site\s+passes\s+none/i.test(readme), /the\s+site\s+passes\s+none/i.test(readme) ? "found" : "no `the site passes none`");
-check("11. the README says Orbit passes (or will pass) its channel or short commit", /Orbit\s+(?:will\s+pass|passes)\b/i.test(readme), /Orbit\s+(?:will\s+pass|passes)\b/i.test(readme) ? "found" : "no `Orbit will pass` or `Orbit passes`");
+/* ---- 11. the README says who passes a tag: each host its own, the site `alpha` (#203). Matched across line breaks ---- */
+const flat = readme.replace(/\s+/g, " ");
+check("11. the README says each host passes its own tag", /each host passes its own/i.test(flat), /each host passes its own/i.test(flat) ? "found" : "no `each host passes its own`");
+check("11. the README says the site passes `alpha`", /the site passes\s+`?alpha`?/i.test(flat), /the site passes\s+`?alpha`?/i.test(flat) ? "found" : "no `the site passes alpha`");
+check("11. the README no longer says the site passes none", !/the site passes none/i.test(flat), /the site passes none/i.test(flat) ? "still says `the site passes none`" : "gone");
 process.exit(failed ? 1 : 0);

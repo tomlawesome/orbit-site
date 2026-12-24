@@ -13,7 +13,8 @@
  *   - en.json says what index.html says: each data-i18n / data-i18n-attr key there, with the page's own English
  *   - every key the scripts look up (tr("…"), said("…") in assets/js) is in en.json and is text, plural("…", n) looks up a plural
  *     key, and every key of en.json is used
- *     by the page, a script (any string literal that is a key) or the dusk (tools/door-markup.mjs), so a catalogue never carries dead words
+ *     by the page, a script (any string literal that is a key) or the dusk (tools/door-markup.mjs), so a catalogue never carries dead words;
+ *     only the maintenance door's message is kept while the site is open (README, "Maintenance mode")
  *   - the owner's disclosure line (p.made) has no key: it is never translated
  *   - each page (the root and each language's) names the same hreflang set: en, every language built, x-default
  *
@@ -108,6 +109,7 @@ for (const f of js) {
   for (const m of read(f).matchAll(/"([a-z0-9][\w-]*)"/g)) if (Object.hasOwn(en, m[1])) used.add(m[1]);
 }
 for (const m of read("tools/door-markup.mjs").matchAll(/\["(dusk-[\w-]+)"\]/g)) used.add(m[1]);
+used.add("launching-soon"); /* the attribute that uses it is on the page only while the site is closed */
 for (const k of Object.keys(en)) if (!used.has(k)) bad(`assets/i18n/en.json: "${k}" is used by no page, script or the dusk; drop it`);
 
 /* hreflang: the same set on every page */

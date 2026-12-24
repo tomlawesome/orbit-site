@@ -183,6 +183,20 @@
       "gates": ["firefox"],
       "seconds": { "firefox": 85, "chromium": 118 }
     },
+    "screens": {
+      "file": "tools/ci/screens-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 350, "chromium": 350 }
+    },
+    "docs-diagram": {
+      "file": "tools/ci/docs-diagram-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 60, "chromium": 50 }
+    },
     "freeze": {
       "file": "tools/ci/freeze.mjs",
       "groups": ["page", "worlds", "harness"],
@@ -210,6 +224,13 @@
       "browsers": ["chromium"],
       "gates": ["chromium"],
       "seconds": { "chromium": 10 }
+    },
+    "docs-light": {
+      "file": "tools/ci/docs-light-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 60, "chromium": 50 }
     },
     "docs-sky-portrait-live": {
       "file": "tools/ci/docs-sky-portrait-live-test.mjs",

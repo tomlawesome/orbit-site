@@ -247,8 +247,8 @@ written right after `.name` as `<div class="release" data-channel="C">W</div>`,
 `W` the word and `C` that word (in any case, shown in lowercase) if it is `alpha`, `beta`
 or `preview`, else `build`; whitespace runs fold to one space, a non-string is no tag, and a tag
 longer than the ring's inside is cut with an ellipsis; a build follows as `<span class="build">…</span>`. Empty or left out,
-the markup is byte for byte what it was. Orbit will pass its channel or short
-commit (a follow-up in `ai/orbit`); the site passes none.
+the markup is byte for byte what it was. Each host passes its own tag: the site passes
+`alpha` (`tools/door-markup.mjs`), Orbit its channel or short commit (`ai/orbit`).
 
 **Text and raw HTML.** `farewell.said`, `farewell.sub` and `tag` are text: they are
 escaped, so a person's name in them is never markup. `lockup`, `gate` and `foot`
@@ -478,7 +478,7 @@ above, in place of `createImageBitmap` of the blob), `linked`, `counted`, `note`
 `hurryChores`, `programs`, `compilesAside`, `holdReveal`, `moving`, and the wait limit for
 a background compile, `compiledWithin` and `COMPILE_WAIT`), `uploadBanded`, the GPU gate (`gpu`,
 `isSoftware`, `FIT_MS`, below), whether the flight is drawn in a worker
-(`drawnAside()`, for a host that puts its own drawing beside it), whether the pictures are decoded by the image loader
+(`drawnAside()`, for a host that puts its own drawing beside it, and `drawnWhy()`, why the page draws it, or null), whether the pictures are decoded by the image loader
 (`decodeAside()`) and a blob decoded as `fetchBitmap` does (`decodeBlob(blob, options)`), for a host's workers, the host's word
 that its first work is done (`statusGo()`, above: The flight in a worker), the capability probe
 (`probe`, `level`, `liveDoor`, `lateDoor`), what the GPU is busy with (`watch`, `busyHeard`, `busyGone`, `busyPeer`,

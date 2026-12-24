@@ -205,10 +205,10 @@ await attempt("S1 auto-lang address", async () => {
   check("S1e ?lang=de beats a stored English choice", goes({ stored: "en", browser: ["en-GB"], search: "?lang=de" }) === "de/?lang=de", `goes to ${goes({ stored: "en", browser: ["en-GB"], search: "?lang=de" })}`);
   check("S1i ?lang=de with a same-site referrer (a click from the site's own page) still sends the visitor to de/: the address is a choice too", goes({ browser: ["en-GB"], search: "?lang=de", referrer: `${HERE}de/` }) === "de/?lang=de", `goes to ${goes({ browser: ["en-GB"], search: "?lang=de", referrer: `${HERE}de/` })}`);
   check("S1f control: no lang in the address, the same visitor is sent to de/", goes({ ...blocked, search: "?q", hash: "#h" }) === "de/?q#h", `goes to ${goes({ ...blocked, search: "?q", hash: "#h" })}`);
-  /* an unbuilt language, read from languages.json (the first with built false) */
-  const unbuilt = Object.keys(JSON.parse(read("tools/i18n/languages.json"))).find((k) => !JSON.parse(read("tools/i18n/languages.json"))[k].built);
-  if (!unbuilt) check("S1g no unbuilt language in languages.json: skipped", true, "none");
-  else check(`S1g control: an unbuilt language in the address (?lang=${unbuilt}) is ignored: the browser's German still sends the visitor to de/`, goes({ ...blocked, search: `?lang=${unbuilt}` }) === `de/?lang=${unbuilt}`, `goes to ${goes({ ...blocked, search: `?lang=${unbuilt}` })}`);
+  /* an unbuilt language: every language in languages.json is built now, so use a made-up code and check it stays unbuilt */
+  const unbuilt = "xx";
+  check("S1g the made-up control code is not a language in languages.json", !(unbuilt in JSON.parse(read("tools/i18n/languages.json"))), unbuilt);
+  check(`S1g control: an unbuilt language in the address (?lang=${unbuilt}) is ignored: the browser's German still sends the visitor to de/`, goes({ ...blocked, search: `?lang=${unbuilt}` }) === `de/?lang=${unbuilt}`, `goes to ${goes({ ...blocked, search: `?lang=${unbuilt}` })}`);
   check("S1h control: ?lang=en with an English browser stays", goes({ browser: ["en-GB"], search: "?lang=en" }) === null, `goes to ${goes({ browser: ["en-GB"], search: "?lang=en" })}`);
 });
 
@@ -934,7 +934,8 @@ await attempt("PL8 migration result", async () => {
 });
 
 await attempt("PL9 cjk space", async () => {
-  const HOLES = "when|date|month|weekday|ask|everywhere|answers", CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
+  const { WORD_HOLES } = await import(pathToFileURL(at("tools/i18n/lib.mjs")).href);
+  const HOLES = WORD_HOLES.join("|"), CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}、。，；：！？「」『』（）・ー]";
   const after = new RegExp(`\\{(?:${HOLES})\\}[ \\t\\u00a0]+${CJK}`, "u"), before = new RegExp(`${CJK}[ \\t\\u00a0]+\\{(?:${HOLES})\\}`, "u");
   const ja = json("assets/i18n/ja.json"), zh = json("assets/i18n/zh-Hans.json");
   const forms = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).filter((x) => typeof x === "string") : []);
@@ -1082,5 +1083,39 @@ await attempt("R6 arabic pending", async () => {
   check("R6c i18n-check passes", r.status === 0, `exit ${r.status}: ${`${r.stdout}${r.stderr}`.trim().slice(0, 160).replace(/\n/g, " | ")}`);
 });
 for (const d of lawDirs182) rmSync(d, { recursive: true, force: true });
+
+/* ---- #199 ALL-R1 (thirteenth audit): a state file that exists but is not JSON is an error, never "nothing kept" ----
+ *   R7a  tools/i18n/state/de.json holding text that is not JSON: `node tools/pages.mjs` and `node tools/pages.mjs --check`
+ *        each exit non-zero and name tools/i18n/state/de.json (it must not read as an empty kept list and build the page)
+ *   R7b  no state file at all (the fixture has none): both still exit 0, as before
+ *   R7c  a valid state file: both still exit 0
+ *   R7d  a state file that exists but is empty (zero bytes) is not JSON either: both exit non-zero naming it
+ */
+await attempt("R7 an unreadable state file (#199 ALL-R1)", async () => {
+  const fs = await import("node:fs");
+  const stateAt = (f, v) => { fs.mkdirSync(join(f.dir, "tools/i18n/state"), { recursive: true }); fs.writeFileSync(join(f.dir, "tools/i18n/state/de.json"), v); };
+  const f = notfoundRoot(SETS);
+  try {
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7b ${shown}: no state file exits 0`, r.status === 0, `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, JSON.stringify({ catalogue: {}, kept: [] }) + "\n");
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7c ${shown}: a valid state file exits 0`, r.status === 0, `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, '{"catalogue": {}, "kept": ["notfound-line"');
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7a ${shown}: a state file that is not JSON exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+    stateAt(f, '');
+    for (const args of [[], ["--check"]]) {
+      const r = f.run(args), shown = `node tools/pages.mjs${args.length ? " " + args.join(" ") : ""}`;
+      check(`R7d ${shown}: a state file that is empty exits non-zero and names tools/i18n/state/de.json`, r.status !== 0 && r.status !== null && /tools\/i18n\/state\/de\.json/.test(r.text), `exit ${r.status}: ${r.text.trim().slice(0, 160).replace(/\n/g, " | ")}`);
+    }
+  } finally { f.cleanup(); }
+});
 
 process.exit(failed ? 1 : 0);

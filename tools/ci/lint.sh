@@ -19,6 +19,13 @@ done
 chosen=" $* "
 on() { [ "$chosen" = "  " ] || case "$chosen" in *" $1 "*) ;; *) false ;; esac; }
 
+# every built language's page, one per line, the list read from tools/i18n/languages.json and never written here
+# (#186, #199); a list that cannot be read fails the section that asked for it
+lang_pages() {
+  node -e 'const a = JSON.parse(require("fs").readFileSync("tools/i18n/languages.json", "utf8"));
+    for (const k of Object.keys(a)) if (a[k] && a[k].built === true) console.log(k + "/index.html");'
+}
+
 if on parse; then
 echo "== modules parse"
 # one Node for every file, not one or two per file (#67): V8 parses each without
@@ -42,7 +49,9 @@ fi
 
 if on refs; then
 echo "== every local src/href in the pages exists"
-for page in index.html de/index.html install.html 404.html tests/index.html; do
+pages=$(lang_pages) || { echo "   tools/i18n/languages.json could not be read"; fail=1; pages=; }
+# shellcheck disable=SC2086 # one page per word: a language code holds no space
+for page in index.html $pages install.html 404.html tests/index.html; do
   grep -o -E '(src|href)="[^"#?:]+"' "$page" | sed -E 's/^[a-z]+="//; s/"$//' | sort -u | while read -r ref; do
     case "$ref" in /*|data:*) continue ;; esac
     [ -e "$(dirname "$page")/$ref" ] || { echo "   $page -> $ref is missing"; exit 1; }
@@ -235,7 +244,9 @@ while IFS= read -r line; do
 done < "$gal_list"
 rm -f "$gal_list"
 [ ! -e tools/galaxy.py ] || { echo "   tools/galaxy.py must be deleted"; fail=1; }
-for f in index.html de/index.html 404.html install.html README.md LICENSE; do
+pages=$(lang_pages) || { echo "   tools/i18n/languages.json could not be read"; fail=1; pages=; }
+# shellcheck disable=SC2086 # one page per word: a language code holds no space
+for f in index.html $pages 404.html install.html README.md LICENSE; do
   if grep -q -i -E 'gaia|CC BY-NC 3\.0 IGO|by-nc/3\.0/igo' "$f"; then
     echo "   $f still mentions Gaia or its CC BY-NC 3.0 IGO licence"; fail=1
   fi
@@ -329,7 +340,10 @@ fi
 
 if on csp; then
 echo "== the pages carry a Content-Security-Policy that covers what they run"
-# GitHub Pages sends no headers, so index.html, de/index.html, 404.html and install.html each carry the policy as a
+# Also here, because they read the same list of built languages: the language menu in index.html and the language
+# list restated in .private-details-allow.toml must each name exactly the built languages.
+# GitHub Pages sends no headers, so index.html, each built language's page (the list in
+# tools/i18n/languages.json), 404.html and install.html each carry the policy as a
 # <meta http-equiv="Content-Security-Policy">. A meta covers only what follows it, so it comes first in <head>, before
 # any script, link or style. Scripts run only from the site and the page's own inline scripts, each allowed by its
 # sha256 in script-src: no 'unsafe-inline' or 'unsafe-eval' for scripts, object-src 'none', base-uri 'self', and no
@@ -342,8 +356,25 @@ node - <<'CSP_EOF' || fail=1
 const fs = require("fs");
 const crypto = require("crypto");
 const bad = (m) => { console.log(`   ${m}`); process.exitCode = 1; };
+// every built language's page is judged, the list read from tools/i18n/languages.json, never written here (#186, #199)
+const all = JSON.parse(fs.readFileSync("tools/i18n/languages.json", "utf8"));
+const built = Object.keys(all).filter((k) => all[k] && all[k].built === true);
+// the language menu in index.html has one link for English and one for each built language, no more and no fewer
+const nav = (fs.readFileSync("index.html", "utf8").match(/<nav class="langs"[\s\S]*?<\/nav>/) || [""])[0];
+const menu = [...nav.matchAll(/\sdata-lang="([^"]+)"/g)].map((m) => m[1]);
+for (const l of ["en", ...built]) if (!menu.includes(l)) bad(`index.html: the language menu has no entry for ${l}, a built language in tools/i18n/languages.json`);
+for (const l of new Set(menu)) if (l !== "en" && !built.includes(l)) bad(`index.html: the language menu has an entry for ${l}, which is not a built language in tools/i18n/languages.json`);
+if (menu.length !== new Set(menu).size) bad(`index.html: the language menu lists a language more than once`);
+// the allowlist entry that restates the built languages (the alternation before /index\.html) names exactly those
+const alt = fs.readFileSync(".private-details-allow.toml", "utf8").match(/\^\(([^)]*)\)\/index\\\.html\$/);
+if (!alt) bad(".private-details-allow.toml: no entry of the form ^(de|fr|...)/index\\.html$ found to check against the built languages");
+else {
+  const named = alt[1].split("|");
+  for (const l of built) if (!named.includes(l)) bad(`.private-details-allow.toml: the language alternation lacks ${l}, a built language in tools/i18n/languages.json`);
+  for (const l of named) if (!built.includes(l)) bad(`.private-details-allow.toml: the language alternation names ${l}, which is not a built language in tools/i18n/languages.json`);
+}
 const hash = (t) => "\x27sha256-" + crypto.createHash("sha256").update(t, "utf8").digest("base64") + "\x27";
-for (const page of ["index.html", "de/index.html", "404.html", "install.html"]) {
+for (const page of ["index.html", ...built.map((l) => `${l}/index.html`), "404.html", "install.html"]) {
   const raw = fs.readFileSync(page, "utf8");
   // comments set aside, but keeping every offset, so a tag named in a comment is not read as a tag
   const text = raw.replace(/<!--[\s\S]*?-->/g, (c) => " ".repeat(c.length));
@@ -400,8 +431,8 @@ echo "== nothing the site loads comes from a third party (#92)"
 # @import; and, in a script, an address given to import, fetch(), new Worker() and the like, set as an element's src,
 # srcset or poster, or as the href of an element made with createElement("link") or given a rel. Anything else is a
 # link or text (<a href>, a.href, location, a credit, the install command) and passes. assets/door/ also has its own,
-# stricter rule (the door section). And the pinned Mermaid (assets/js/pads.js: MERMAID) is the one file in assets/vendor/,
-# and its bytes match the sha384 integrity pinned beside its path (#99).
+# stricter rule (the door section). And the pinned Mermaid (assets/js/pads.js: MERMAID) is the one build in assets/vendor/,
+# a folder whose files together match the sha384 digest pinned beside it (#99, #201).
 node - <<'LOADS_EOF' || fail=1
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
@@ -446,7 +477,8 @@ const code = (f, t) => {
     if (new RegExp(`(?<![\\w$])${v}\\s*=\\s*document\\s*\\.\\s*createElement\\(\\s*["'\`]link["'\`]`).test(t) || new RegExp(`(?<![\\w$.])${v}\\s*\\.\\s*(rel|as)\\s*=`).test(t)) say(f, "a <link>'s href", m[3]);
   }
 };
-for (const f of ["index.html", "de/index.html", "404.html", "install.html", ...list("tests", /\.html$/)]) {
+const builtLangs = Object.entries(JSON.parse(fs.readFileSync("tools/i18n/languages.json", "utf8"))).filter(([, l]) => l && l.built === true).map(([k]) => k);
+for (const f of ["index.html", ...builtLangs.map((l) => `${l}/index.html`), "404.html", "install.html", ...list("tests", /\.html$/)]) {
   const t = blank(fs.readFileSync(f, "utf8"), /<!--[\s\S]*?-->/g);
   tags(f, t);
   css(f, [...t.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>|\sstyle\s*=\s*"([^"]*)"|\sstyle\s*=\s*'([^']*)'/gi)].map((m) => m[1] ?? m[2] ?? m[3] ?? "").join("\n"), false);
@@ -457,24 +489,30 @@ for (const f of ["sw.js", ...list("assets/js", /\.js$/), ...list("assets/notfoun
   const t = fs.readFileSync(f, "utf8");
   tags(f, t); css(f, t, true); code(f, t);
 }
-const pin = /const MERMAID = \{ src: "([^"]+)"(?:, integrity: "([^"]*)")?/.exec(fs.readFileSync("assets/js/pads.js", "utf8"));
-const vendored = execFileSync("git", ["ls-files", "-z", "--", "assets/vendor"]).toString("utf8").split("\0").filter((f) => /\/mermaid-[^/]*\.js$/.test(f));
-if (!pin) bad("assets/js/pads.js: no const MERMAID = { src: \"...\" } found");
+const pin = /const MERMAID = \{ dir: "([^"]+)", entry: "([^"]+)", digest: "([^"]*)"/.exec(fs.readFileSync("assets/js/pads.js", "utf8"));
+const vendored = execFileSync("git", ["ls-files", "-z", "--", "assets/vendor"]).toString("utf8").split("\0").filter(Boolean);
+if (!pin) bad("assets/js/pads.js: no const MERMAID = { dir: \"...\", entry: \"...\", digest: \"...\" } found");
 else {
-  if (!vendored.includes(pin[1])) bad(`assets/js/pads.js: MERMAID names ${pin[1]}, which is not in the repository; add it (the command is beside MERMAID)`);
-  else {
-    // the file is collapsed in review, so its bytes are held to the digest pinned beside its path (the browser holds
-    // them to it too, as the script's integrity)
-    const want = `sha384-${require("crypto").createHash("sha384").update(fs.readFileSync(pin[1])).digest("base64")}`;
-    if (pin[2] === undefined) bad(`assets/js/pads.js: MERMAID has no integrity for ${pin[1]}; set integrity: "${want}" beside its src`);
-    else if (!pin[2].startsWith("sha384-")) bad(`assets/js/pads.js: MERMAID's integrity is not a sha384- digest; set integrity: "${want}"`);
-    else if (pin[2] !== want) bad(`assets/js/pads.js: MERMAID's integrity does not match ${pin[1]} (the file is ${want}); if the file is the release's own (the command is beside MERMAID), set integrity: "${want}"`);
-  }
-  for (const f of vendored) if (f !== pin[1]) bad(`${f}: not the Mermaid assets/js/pads.js pins (${pin[1]}); remove it`);
-  // .gitleaksignore names the bundle by path and finding line, so a version bump must change it too (#102)
+  const dir = pin[1], inDir = vendored.filter((f) => f.startsWith(dir));
+  if (!/^assets\/vendor\/mermaid-[0-9.]+\/$/.test(dir)) bad(`assets/js/pads.js: MERMAID's dir ${dir} is not assets/vendor/mermaid-<version>/`);
+  // the split build is held to one digest (import() has no integrity attribute, and the files are collapsed in review): the
+  // sha384 of the sorted "sha256 path" lines of every file under the directory, so an altered, added or missing file fails
+  // (a link is refused below, whatever it points to: it could read right here and not be there once published)
+  const lines = inDir.map((f) => `${require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex")} ${f.slice(dir.length)}`).sort();
+  const want = `sha384-${require("crypto").createHash("sha384").update(lines.map((l) => l + "\n").join("")).digest("base64")}`;
+  if (!inDir.includes(dir + pin[2])) bad(`assets/js/pads.js: MERMAID's entry ${dir}${pin[2]} is not in the repository; add the release's files (the commands are beside MERMAID)`);
+  else if (!inDir.some((f) => f.startsWith(dir + "chunks/"))) bad(`${dir}: no chunks; the split build's dist/chunks/mermaid.esm.min/*.mjs belong beside the entry`);
+  if (!pin[3].startsWith("sha384-")) bad(`assets/js/pads.js: MERMAID's digest is not a sha384- digest; if the files under ${dir} are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
+  else if (pin[3] !== want) bad(`assets/js/pads.js: MERMAID's digest does not match the files under ${dir} (they come to ${want}); a vendored file is altered, added or missing; if they are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
+  for (const f of vendored) if (!fs.lstatSync(f).isFile()) bad(`${f}: not a plain file; the vendored build is the release's own files, never links`);
+  // nothing else of Mermaid's in assets/vendor/: only the pinned folder and the licence beside it
+  for (const f of vendored) if (!f.startsWith(dir) && f !== "assets/vendor/mermaid-LICENSE.txt") bad(`${f}: not the Mermaid build assets/js/pads.js pins (${dir}); remove it`);
+  // .gitleaksignore names a vendored file by path and finding line, so a version bump must change it too (#102). The one
+  // entry for the old single file stays whatever is pinned: its commit is in the history the scan reads, for good
+  const OLD = "assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636";
   for (const l of fs.existsSync(".gitleaksignore") ? fs.readFileSync(".gitleaksignore", "utf8").split("\n") : []) {
-    const m = /^(assets\/vendor\/mermaid-[^:]*\.js):/.exec(l);
-    if (m && m[1] !== pin[1]) bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${pin[1]}; move the entry to the pinned file (its finding line may change: run gitleaks on it)`);
+    const m = /^(assets\/vendor\/mermaid-[^:]*):/.exec(l);
+    if (m && !m[1].startsWith(dir) && l !== OLD) bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${dir}; move the entry to a pinned file (its finding line may change: run gitleaks on it)`);
   }
 }
 LOADS_EOF

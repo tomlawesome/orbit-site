@@ -20,8 +20,8 @@ and lives in the page.
   page's policy allows scripts, styles and fonts from the site alone, and
   the lint refuses an outside address in anything the pages load. Two
   third-party parts are kept in this repository and served from it:
-  Mermaid's release file (`assets/vendor/`), loaded only when a docs page
-  has a diagram to draw, pinned to a version and copied from the npm
+  Mermaid's split build (`assets/vendor/`), loaded only when a docs page
+  has a diagram about to come into view, pinned to a version and copied from the npm
   registry's tarball after checking its published integrity; and the
   fonts (`assets/fonts/`). Everything else is this repository's own. The
   import and CI dependencies (`marked`, `sharp`, `playwright`) never reach
