@@ -252,6 +252,7 @@ warnings = {
     'warn-bidi': wl(S0, 'link-cleaned', 'fine') + wl(S0, 'link-dropped', 'rtl \u202e txt'),
     'warn-badrepo': wl({'repo': 'someone/else', 'path': S0['path']}, 'link-dropped', 'x'),
     'warn-badkind': wl(S0, 'link-evil', 'x'),
+    'warn-sized': wl(S0, 'picture-not-sized', 'picture docs/img/broken.png could not be read: not sized, no copy') + one,
     'warn-skip': wl(S0, 'skip-unmatched', 'skip heading "Screenshots" is not a second-level heading of the file'),
     'warn-long': wl(S0, 'link-dropped', 'z' * (401 - len(wl(S0, 'link-dropped', '')) + 1)),
     'warn-many': ''.join(wl(S0, 'link-dropped', 'n%d' % i) for i in range(201)),
@@ -1697,6 +1698,12 @@ check "W6 warn-max: all 200 lines reach the issue" "$rc"
 warn_ok warn-skip "an archive with a skip-unmatched warning (a stale skip entry)"
 rc=0; [ -f "$body" ] && in_fence 'skip-unmatched  skip heading "Screenshots"' || rc=1
 check "W11 warn-skip: the skip-unmatched line reaches the issue inside a fence, prefixed by its kind" "$rc"
+[ "$rc" -eq 0 ] || show_body
+# W11c (#201): a picture the import could not read gets a picture-not-sized warning, which the publish accepts like any
+# other kind: it publishes, and the line reaches the issue in a fence, kind first.
+warn_ok warn-sized "an archive with a picture-not-sized warning (a picture that could not be read)"
+rc=0; [ -f "$body" ] && in_fence 'picture-not-sized  picture docs/img/broken.png' || rc=1
+check "W11c warn-sized: the picture-not-sized line reaches the issue inside a fence, prefixed by its kind" "$rc"
 [ "$rc" -eq 0 ] || show_body
 # W11b: every kind import-docs.mjs writes, by say("<kind>" or warn(src, "<kind>", is a member of the python `kinds` set in
 # the publish's check_warnings (read from that line, not found anywhere in the script); a kind added to the import alone
