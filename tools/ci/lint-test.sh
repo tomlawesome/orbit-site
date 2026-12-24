@@ -2292,6 +2292,54 @@ mermaid_case "(m6) the vendored Mermaid entry missing"
 if [ "$mpresent" -eq 1 ]; then cp "$mentry" assets/vendor/mermaid-12.2.0.min.js; fi
 mermaid_case "(m7) the single-file Mermaid bundle back beside the split build"
 
+# (m8) a tracked symlink in place of a chunk, pointing at a file with the same bytes: the bytes match, but a symlink is not
+# the release's file, so it is refused too. The link is committed as a symlink (git mode 120000).
+if [ "$mpresent" -eq 1 ]; then
+  cp "$mchunk" ./chunk-copy-201.mjs
+  rm "$mchunk"
+  ln -s "$(realpath -m --relative-to="$(dirname "$mchunk")" ./chunk-copy-201.mjs)" "$mchunk"
+fi
+mermaid_case "(m8) a symlink in place of a vendored Mermaid chunk"
+if [ "$mpresent" -eq 1 ]; then git clean -qfd -- chunk-copy-201.mjs; fi
+
+# Cases (v4)-(v6), #201 part 1: the old single file stays in git history for good, so .gitleaksignore's one entry for it
+# (assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636) must stay valid whatever version is pinned later. (v4) a complete,
+# correctly pinned later version (the folder renamed to a made-up 12.3.0; the digest covers paths inside the folder, so it
+# stays the same) with that entry kept passes section loads. (v5) the same path with another rule name or another line
+# number is refused, naming .gitleaksignore. (v6) an entry for any other old version's file or folder is refused too.
+gl_entry='assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636'
+gl_case() { # LABEL WANT(0|1) ENTRY...: replace the entry with the given lines, run loads, judge by exit code
+  _label=$1; _want=$2; shift 2
+  { printf '%s\n' "$@"; } > .gitleaksignore
+  commit_all "$_label"
+  lint_to_out loads
+  if [ "$rc" -eq "$_want" ] && { [ "$_want" -eq 0 ] || grep -q '\.gitleaksignore' "$out"; }; then
+    echo "ok   $_label"
+  else
+    echo "FAIL $_label (exit $rc, want $_want$([ "$_want" -eq 1 ] && echo ' naming .gitleaksignore'))"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+  git reset -q --hard HEAD~1
+}
+if grep -qxF "$gl_entry" .gitleaksignore; then
+  if [ "$mpresent" -eq 1 ]; then
+    git mv "$mdir" assets/vendor/mermaid-12.3.0
+    sed -i 's#assets/vendor/mermaid-12\.2\.0/#assets/vendor/mermaid-12.3.0/#' assets/js/pads.js
+    commit_all "(v4) a later pinned version"
+    gl_case "(v4) the old single file's entry stays valid beside a later pinned version" 0 "$gl_entry"
+    git reset -q --hard HEAD~1
+  else
+    echo "FAIL (v4) the old single file's entry stays valid beside a later pinned version (cannot be judged: see (m0))"; failed=1
+  fi
+else
+  echo "FAIL (v4) .gitleaksignore no longer holds $gl_entry, so the cases on it cannot be judged"; failed=1
+fi
+gl_case "(v5a) the old file's entry with another rule name fails" 1 "$gl_entry" 'assets/vendor/mermaid-12.2.0.min.js:aws-access-token:636'
+gl_case "(v5b) the old file's entry with another line number fails" 1 "$gl_entry" 'assets/vendor/mermaid-12.2.0.min.js:generic-api-key:637'
+gl_case "(v6a) an entry for another version's old single file fails" 1 "$gl_entry" 'assets/vendor/mermaid-0.0.1.min.js:generic-api-key:636'
+gl_case "(v6b) an entry for another version's folder fails" 1 "$gl_entry" 'assets/vendor/mermaid-0.0.1/mermaid.esm.min.mjs:generic-api-key:1'
+
 # Case (v3), #102: .gitleaksignore names the Mermaid bundle by path, so a bump that leaves it on the old version
 # fails section "loads", naming .gitleaksignore.
 echo 'assets/vendor/mermaid-0.0.1.min.js:generic-api-key:636' >> .gitleaksignore
