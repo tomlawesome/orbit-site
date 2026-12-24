@@ -14,12 +14,18 @@ made.
 
 ## Maintenance mode
 
-`<html … data-maintenance="Launching soon">` in `index.html` puts the site in maintenance mode: the door stands
-alone, its planets turning but carrying no names and opening nothing, and in place of the way in is the attribute's
-message (`Launching soon` now; `Back shortly` if it is left empty). Deep links (`#install`, `#docs`, `#info`, the
-demo) land on the door, and none of the journeys are readied (no 3D compiled, none of their pictures fetched).
-Remove the attribute and the whole site is back as it was. To see the whole site while the attribute is still set,
-add `?preview` to the address.
+The site is open. To close it, put `data-maintenance="Launching soon"
+data-i18n-attr="data-maintenance:launching-soon"` on `<html>` in `index.html` and run `node tools/pages.mjs`, which
+writes the other languages' pages. That is maintenance mode: the door stands alone, its planets turning but carrying
+no names and opening nothing, and in place of the way in is the attribute's message (`Back shortly` if it is left
+empty). Deep links (`#install`, `#docs`, `#info`, the demo) land on the door, and none of the journeys are readied
+(no 3D compiled, none of their pictures fetched). Remove both attributes, run the tool again, and the whole site is
+back as it was. To see the whole site while it is closed, add `?preview` to the address.
+
+## Release tag
+
+The small word under the name on the door and the goodbye (`alpha` now) is `RELEASE` in `tools/door-markup.mjs`. After
+changing it, run `node tools/door-markup.mjs` and then `node tools/pages.mjs`. Left empty, there is no tag.
 
 ## Layout
 

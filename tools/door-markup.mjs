@@ -16,6 +16,9 @@ import { dawnMarkup, duskMarkup } from "../assets/door/markup.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const image = (p) => `assets/door/img/${p}`;
+/* the release tag under the wordmark, on the door and the dusk of every language's page: one word, never translated
+   ("alpha", "beta"); "" for none */
+const RELEASE = "alpha";
 
 /* a block of the page between its markers: `<!-- name -->` on its own line, and `<!-- /name -->` */
 function block(src, name) {
@@ -44,7 +47,7 @@ export function doorBlocks(html, catalogue) {
     const slots = Object.fromEntries(names.map((s) => [s, slot(b.inner, name, s)]));
     /* the gate's slot sits inline inside .gate-wrap: its markers carry no indent */
     slots.gate = slots.gate.trim();
-    const fresh = render({ image, indent: b.indent, ...slots, ...(name === "dusk" ? { farewell } : {}) }) + "\n";
+    const fresh = render({ image, indent: b.indent, tag: RELEASE, ...slots, ...(name === "dusk" ? { farewell } : {}) }) + "\n";
     out = out.slice(0, b.start) + fresh + out.slice(b.end);
   }
   return out;
