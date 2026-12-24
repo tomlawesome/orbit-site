@@ -25,6 +25,13 @@
  *   S32-S33 nothing scrolled, at 390 and 820: the docs index heading, the reader's first line and the information
  *           page's first line start below the fade. S34: the fade is 92 px at 1100 and wider, taller at 1099.
  *
+ *   S35     reduced motion, information page opened at 844x390 then turned to 390x844: ring labels inside, date shown.
+ *   S36a-b  the door at 390 and 1440: over a full turn of the planets none of their tap area or names takes a tap meant
+ *           for the way in.
+ *
+ *   S37     /de/ and /ar/ at 390: the notice on the information and install pages meets S12's limits and the door's type
+ *           size; /de/ at 1440 it is 560 x 71 on the information page.
+ *
  *   PLAYWRIGHT_ROOT=<playwright package dir> HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 \
  *     xvfb-run -a -s "-screen 0 1280x800x24" node tools/ci/screens-test.mjs
  *
@@ -57,7 +64,10 @@ const until = async (read, ok, ms, every = 50) => {
 
 /* a case: `fn(want)` calls want(ok, what-it-should-be-and-what-was-seen) for each thing it judges; an exception
    from fn is a failure of the case, named */
+/* CASES=S11,S30 runs only those cases (for a quick look; the gate runs all) */
+const ONLY = process.env.CASES ? process.env.CASES.split(",") : null;
 const runCase = async (id, name, fn) => {
+  if (ONLY && !ONLY.includes(id)) return;
   const t0 = Date.now();
   const problems = [];
   const notes = [];
@@ -509,6 +519,84 @@ await runCase("S34", "the fade is 92 px tall at 1100 and wider and taller under 
   }
   want(Math.abs(heights[1100] - 92) < 1 && Math.abs(heights[1440] - 92) < 1, `the fade should be its original 92 px at 1100 and 1440, but is ${heights[1100]} and ${heights[1440]}`);
   want(heights[1099] > 92 + 1, `the fade should be taller than 92 px at 1099, but is ${heights[1099]}`);
+});
+
+/* ── S35: the ring after a turn of the phone ────────────────────────────────────────────────────────── */
+await runCase("S35", "reduced motion: the information page opened at 844x390 and turned to 390x844 has every year-ring label inside the window and a date", async (want) => {
+  await withPage({ width: 844, height: 390 }, async (page) => {
+    await visit(page, "?preview#info", "#infopad .yearring .bodies g");
+    await page.locator("#infopad:not([hidden])").waitFor({ state: "attached", timeout: LONG });
+    await page.setViewportSize(PHONE);
+    await page.evaluate(() => document.querySelector("#infopad .yearring").scrollIntoView({ block: "center" }));
+    /* the page settles by itself after the resize: waited on up to 30 s, until every label is inside */
+    const inside = (r) => r.labels.length === 7 && r.labels.every((l) => l.width > 0 && l.left >= 0 && l.right <= r.w);
+    const r = await until(() => ringLabels(page), inside, 30000, 100);
+    want(r.labels.length === 7, `control: the ring should have seven labels, it has ${r.labels.length}`);
+    const out = r.labels.filter((l) => l.left < 0 || l.right > r.w).map((l) => `${l.t} (${Math.round(l.left)} to ${Math.round(l.right)})`);
+    want(out.length === 0, `every label should be inside 0 to ${r.w} after the turn, but these were not: ${out.join("; ")}`);
+    want(!!r.date && !/^\s*[-–—]*\s*$/.test(r.date), `the date should not be blank or a dash, but it reads ${JSON.stringify(r.date)}`);
+  }, { reducedMotion: "reduce" });
+});
+
+/* the button's rounded corners are left out of the points: what answers there is the button's own box */
+/* ── S36: the planets never take a tap meant for the way in ─────────────────────────────────────────── */
+/* The planets turn on CSS and Web Animations, which the page's clock (page.clock) does not drive, so the turn is
+   stepped by setting each planet's animations to the same fraction of their own length, 72 steps from 0 to 1: one full
+   turn of every planet, each on its own. What could slip through: a planet and a name crossing the button only
+   between two steps (5 degrees of turn), and two planets' phases against each other (the planets cannot reach the
+   button together: each is judged alone, with the others at the same fraction, never at the same phase as a real turn). */
+for (const [id, width, height] of [["S36a", 390, 844], ["S36b", 1440, 900]]) {
+  await runCase(id, `${width}x${height}: over a full turn of the planets nothing of theirs (tap area or name) takes a tap meant for 'Get into Orbit'`, async (want) => {
+    await withPage({ width, height }, async (page) => {
+      await door(page);
+      const got = await page.evaluate(() => {
+        const gate = document.querySelector("#gate");
+        const anims = document.getAnimations().filter((a) => a.effect?.target?.closest?.("#door .planet"));
+        for (const a of anims) a.pause();
+        const bad = new Map(); let n = 0;
+        for (let k = 0; k < 72; k++) {
+          for (const a of anims) { const d = a.effect.getComputedTiming().duration; if (typeof d === "number" && d > 0) a.currentTime = (k / 72) * d; }
+          const g = gate.getBoundingClientRect();
+          for (let i = 0; i <= 6; i++) for (let j = 0; j <= 4; j++) {
+            const el = document.elementFromPoint(g.left + g.width * (0.2 + 0.6 * (i / 6)), g.top + g.height * (0.25 + 0.5 * (j / 4)));
+            n++;
+            if (!(el && (el === gate || gate.contains(el)))) { const pl = el?.closest?.(".planet"); bad.set(`${pl ? pl.dataset.section : "other"} ${el?.className || el?.tagName}`, (bad.get(`${pl ? pl.dataset.section : "other"} ${el?.className || el?.tagName}`) || 0) + 1); }
+          }
+        }
+        return { anims: anims.length, n, bad: [...bad] };
+      });
+      want(got.anims > 0, "control: the planets have no animations to step, so nothing was turned");
+      want(got.bad.length === 0, `the button should answer at all ${got.n} points over a full turn, but these took points of it: ${got.bad.map(([k, v]) => `${k} x${v}`).join("; ")}`);
+    });
+  });
+}
+
+/* ── S37: the translation notice on the information and install pages ──────────────────────────────── */
+for (const lang of ["de", "ar"]) {
+  for (const [pad, hash] of [["infopad", "info"], ["installpad", "install"]]) {
+    await runCase(`S37-${lang}-${hash}`, `/${lang}/ at 390: the notice on the ${hash} page is at least 340 px wide, inside the window, at most 100 px tall and as big in type as the door's`, async (want) => {
+      await withPage(PHONE, async (page) => {
+        await visit(page, `${lang}/?preview#${hash}`, `#${pad} .ai-notice`);
+        await page.locator(`#${pad}:not([hidden])`).waitFor({ state: "attached", timeout: LONG });
+        const b = await box(page, `#${pad} .ai-notice`);
+        const sizes = await page.evaluate((p) => ({ pad: getComputedStyle(document.querySelector(`#${p} .ai-notice`)).fontSize, door: getComputedStyle(document.querySelector("#door .ai-notice")).fontSize }), pad);
+        want(!!b, "control: the notice is not on the page");
+        if (!b) return;
+        want(b.width >= 340, `the notice should be at least 340 px wide, but is ${Math.round(b.width)} px (${fmt(b)})`);
+        want(b.left >= 0 && b.right <= PHONE.width && b.top >= 0 && b.bottom <= PHONE.height, `the notice should be inside the ${PHONE.width}x${PHONE.height} window, but is at ${Math.round(b.left)} to ${Math.round(b.right)} across, ${Math.round(b.top)} to ${Math.round(b.bottom)} down (${fmt(b)})`);
+        want(b.height <= 100, `the notice should be at most 100 px tall, but is ${Math.round(b.height)} px (${fmt(b)})`);
+        want(sizes.pad === sizes.door, `the notice's text should be the door's size (${sizes.door}), but is ${sizes.pad}`);
+      });
+    });
+  }
+}
+await runCase("S37-wide", "/de/ at 1440: the notice on the information page is 560 x 71, as on the docs", async (want) => {
+  await withPage({ width: 1440, height: 900 }, async (page) => {
+    await visit(page, "de/?preview#info", "#infopad .ai-notice");
+    await page.locator("#infopad:not([hidden])").waitFor({ state: "attached", timeout: LONG });
+    const b = await box(page, "#infopad .ai-notice");
+    want(!!b && Math.abs(b.width - 560) <= 6 && Math.abs(b.height - 71) <= 6, `the notice should be 560 x 71 (give or take 6 px), but is ${fmt(b)}`);
+  });
 });
 
 /* ── done ───────────────────────────────────────────────────────────────────────────────────────────── */
