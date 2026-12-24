@@ -251,7 +251,7 @@ const copyName = (name, width) => `${name.slice(0, 16)}-${width}.webp`;
 /* a PNG picture shown by PAGE with a table entry and one WebP copy: pictured(d, o) -> its name */
 const pictured = (d, o = {}) => {
   const bytes = o.bytes ?? png(o.seed ?? 70), name = pic(d, bytes, "png", o.pic ?? {});
-  const entry = o.entry ?? { w: 2880, h: 1800, v: [1440] };
+  const entry = "entry" in o ? o.entry : { w: 2880, h: 1800, v: [1440] }; /* an explicit null stays null */
   edit(d, o.page ?? PAGE, (j) => { j.pictures = { ...(j.pictures || {}), ...(o.table ?? { [name]: entry }) }; });
   if (o.copy !== false) for (const w of Array.isArray(entry?.v) ? entry.v.filter((x) => Number.isInteger(x) && x > 0) : []) if (o.copyBytes !== null) writeFileSync(join(d, "img", copyName(name, w)), o.copyBytes ?? webp(o.seed ?? 70));
   return name;

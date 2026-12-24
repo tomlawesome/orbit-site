@@ -1391,10 +1391,18 @@ check_pics() { # check_pics <label>: the pushed commit's assets/docs/img/ is exa
   [ "$rc" -eq 0 ] || { printf '%s\n' "$want" | sed 's/^/     archive: /'; printf '%s\n' "$have" | sed 's/^/     pushed:  /'; }
   rc=0
   for f in $have; do
-    h=$("$realgit" show "$tip:assets/docs/img/$f" | sha256sum | cut -c1-16)
-    [ "${f%.*}" = "$h" ] || rc=1
+    case "$f" in
+      [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9]*.webp)
+        # a copy: <16hex of its original>-<width>.webp, and an original with that hash is pushed too
+        o=${f%%-*}; w=${f#*-}; w=${w%.webp}
+        case "$w" in ''|*[!0-9]*|0*) rc=1; continue ;; esac
+        printf '%s\n' "$have" | grep -q "^$o\.\(png\|jpg\|webp\)$" || rc=1 ;;
+      *)
+        h=$("$realgit" show "$tip:assets/docs/img/$f" | sha256sum | cut -c1-16)
+        [ "${f%.*}" = "$h" ] || rc=1 ;;
+    esac
   done
-  check "$1: every pushed picture is named by the first 16 hex of its own SHA-256" "$rc"
+  check "$1: every original is named by the first 16 hex of its own SHA-256, every copy is <16 hex of a pushed original>-<width>.webp" "$rc"
 }
 accepted() { # accepted <scenario> <what it is> <how many pictures it adds to the commit's own: all reach the merge request>
   want_n=$(($3 + nhead))
