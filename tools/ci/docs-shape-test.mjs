@@ -23,12 +23,26 @@ const check = (name, ok, detail) => { console.log(`${ok ? "ok  " : "FAIL"} ${nam
 const sources = JSON.parse(readFileSync("tools/docs-sources.json", "utf8"));
 const tmp = mkdtempSync(join(tmpdir(), "docs-shape-"));
 let n = 0;
-const fresh = () => { const d = join(tmp, String(n++)); cpSync("assets/docs", d, { recursive: true }); return d; };
+/* a copy of the committed folder, always in the old layout (every index section has its text, no search.json): the
+   committed folder may be either, and the cases below build the new one from this with newLayout(d) */
+const fresh = () => {
+  const d = join(tmp, String(n++));
+  cpSync("assets/docs", d, { recursive: true });
+  const s = join(d, "search.json");
+  if (existsSync(s)) {
+    const text = new Map(JSON.parse(readFileSync(s, "utf8")).sources.flatMap((x) => x.sections.map((y) => [`${x.slug}/${y.id}`, y.text])));
+    const idx = JSON.parse(readFileSync(join(d, "index.json"), "utf8"));
+    for (const x of idx.sources) for (const y of x.sections) y.text = text.get(`${x.slug}/${y.id}`);
+    writeFileSync(join(d, "index.json"), JSON.stringify(idx));
+    unlinkSync(s);
+  }
+  return d;
+};
 const edit = (d, file, fn) => { const f = join(d, file), j = JSON.parse(readFileSync(f, "utf8")); fn(j); writeFileSync(f, JSON.stringify(j)); };
 /* (#77) The page whose sections 1 and 2 take planted html: readme.json, or, if an import wrote it with fewer, the first
    page that has three. bare(d) takes the committed pictures out of a copy (img/, and each img of a section that shows
    one), for the cases about img/ itself; docs without pictures it leaves as they are. */
-const pages = readdirSync("assets/docs").filter((f) => f.endsWith(".json") && f !== "index.json").sort();
+const pages = readdirSync("assets/docs").filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json").sort();
 const PAGE = ["readme.json", ...pages].find((f) => pages.includes(f) && JSON.parse(readFileSync(join("assets/docs", f), "utf8")).sections.length >= 3);
 const bare = (d) => {
   if (!existsSync(join(d, "img"))) return;

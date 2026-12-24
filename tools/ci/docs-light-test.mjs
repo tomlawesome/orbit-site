@@ -3,17 +3,19 @@
  * through what a visitor or a network log can see. The pad reads the new layout of the docs (a picture table and WebP
  * copies on a page; an index without text and a search.json beside it) as well as today's. The new-layout files are
  * made here from the repository's own docs and answered to the pad's JSON and picture requests (page.route), so the
- * repository's assets/docs stay as they are and the same test passes on today's files for the old-layout cases.
+ * repository's assets/docs stay as they are. Both layouts are built here, whichever the repository holds (the old one's
+ * index with its text, a page with no picture table, are made from the new one's files and the other way about), so
+ * every case runs on either.
  *
  *   P1  Overview with a picture table and WebP copies: no original PNG over 200 KB is requested, only the picture near
  *       the first screen is (its copy; a picture far down is not), and the tag has its width and height and a srcset.
  *   P2  the same, the near copy answers 404: the original is shown (the copy is asked for once).
- *   P3  today's files (no table): the pictures are the originals, no srcset, sizes, width or height is added.
+ *   P3  the old layout (no table): the pictures are the originals, no srcset, sizes, width or height is added.
  *   S1  new layout: opening the docs and reading a page does not request search.json; focusing the box requests it once.
  *   S2  a word found only in body text lists its section after search.json arrives and not before; a title's word
  *       matches before; the search does not say "nothing found" while the file is on its way.
  *   S3  the search.json request fails: title search works, the next keystroke asks again, and then body text is found.
- *   S4  today's files (index with text): body text is searched and search.json is never requested.
+ *   S4  the old layout (index with text): body text is searched and search.json is never requested.
  *   S5  a language whose index is new and which has no search.json (its answer is 404) reads the English file.
  *   S6  search.json requests that never answer: after 15 seconds the request counts as failed, so the next keystroke
  *       sends a second one, and when that is answered a body-text word lists its section; no second request goes out
@@ -26,7 +28,7 @@
  * says so and fails, rather than passing for nothing.
  */
 import { spawn } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
@@ -64,8 +66,16 @@ const runCase = async (id, name, fn) => {
 /* ── fixtures, made from the repository's own docs ────────────────────────────────────────────────────────── */
 const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), "utf8"));
 const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const OLD_INDEX = readJson("assets/docs/index.json");
-const OVERVIEW = readJson("assets/docs/overview.json");
+/* the committed index is either layout: with the text in its sections (old), or without it and search.json beside it (new);
+   OLD_INDEX is the old one whichever it is, and OVERVIEW the page without a picture table */
+const OLD_INDEX = (() => {
+  const j = readJson("assets/docs/index.json");
+  if (!existsSync(join(ROOT, "assets/docs/search.json"))) return j;
+  const text = new Map(readJson("assets/docs/search.json").sources.flatMap((s) => s.sections.map((x) => [`${s.slug}/${x.id}`, x.text])));
+  for (const s of j.sources) for (const x of s.sections) x.text = text.get(`${s.slug}/${x.id}`);
+  return j;
+})();
+const OVERVIEW = (() => { const j = readJson("assets/docs/overview.json"); delete j.pictures; return j; })();
 /* the new layout's two files: the index without text, and search.json with the same sources and ids in the same order */
 const newIndex = () => { const j = structuredClone(OLD_INDEX); for (const s of j.sources) for (const x of s.sections) delete x.text; return j; };
 const searchFile = () => ({ sources: OLD_INDEX.sources.map((s) => ({ slug: s.slug, sections: s.sections.map((x) => ({ id: x.id, text: x.text })) })) });
@@ -146,6 +156,11 @@ const listed = (page) => page.evaluate(() => document.querySelector("#docspad .r
 const settled = (page) => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 const typeWord = async (page, word) => { const before = await listed(page); await box(page).fill(word); await until(() => listed(page), (v) => v !== before, 5000); await settled(page); };
 
+/* the old layout on the page: the index with its text, and no search.json (the folder's own, if it has one, is never reached) */
+const oldLayout = async (page) => {
+  await page.route("**/assets/docs/index.json", (route) => json(route, OLD_INDEX));
+  await page.route("**/assets/docs/search.json", (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "none" }));
+};
 /* the new layout on the page: the index and search.json answered from fixtures, search.json's answers counted by `how` */
 const newLayout = async (page, how = null, dir = "assets/docs") => {
   await page.route(`**/${dir}/index.json`, (route) => json(route, newIndex()));
@@ -204,6 +219,7 @@ const picturesCases = async () => {
     const ctx = await context();
     try {
       const page = await open(ctx);
+      await page.route("**/assets/docs/overview.json", (route) => json(route, OVERVIEW));
       await docsOpen(page, "#docs/overview/the-screens");
       await readerOpen(page);
       const img = page.locator("#docspad .reader .body img").first();
@@ -308,6 +324,7 @@ const searchCases = async () => {
     const ctx = await context();
     try {
       const page = await open(ctx);
+      await oldLayout(page);
       await docsOpen(page);
       await entriesDrawn(page);
       await box(page).focus();
