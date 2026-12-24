@@ -2239,7 +2239,7 @@ site_ok "the SVG namespace in a site script" assets/js/sky.js 'export const IN4 
 # the single-file bundle is gone. Without it the cases cannot be judged, and say so.
 mdir=assets/vendor/mermaid-12.2.0
 mentry=$mdir/mermaid.esm.min.mjs
-mchunk=$(ls "$mdir"/chunks/mermaid.esm.min/*.mjs 2>/dev/null | sort | head -n 1 || true)
+mchunk=$(find "$mdir/chunks/mermaid.esm.min" -maxdepth 1 -name "*.mjs" 2>/dev/null | sort | head -n 1 || true)
 mpresent=1
 if [ -f "$mentry" ] && [ -n "$mchunk" ] && [ ! -e assets/vendor/mermaid-12.2.0.min.js ]; then
   lint_to_out loads
