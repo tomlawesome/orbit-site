@@ -1204,6 +1204,13 @@ html.rich .planets .trdot .trail{display:block;position:absolute;left:calc(-75 *
   background:conic-gradient(from -50deg,rgba(255,214,140,0) 0deg,rgba(255,214,140,.08) 50deg,rgba(255,222,160,.75) 108deg,rgba(255,222,160,0) 109deg);
   -webkit-mask:radial-gradient(closest-side,transparent 92.4%,#000 95.4%,#000 96.6%,transparent 99.6%);mask:radial-gradient(closest-side,transparent 92.4%,#000 95.4%,#000 96.6%,transparent 99.6%)}
 
+/* the goodbye on a phone: no release tag, and the way back in where it stands without one (door.css drops it to make
+   room). Below 480px the ring is too small for the name, the tag and a translated button (German, Spanish) */
+@media (max-width:479.98px){
+  #dusk .lockup .release{display:none}
+  #dusk:not(.asdawn) .lockup:has(.release) .gate-wrap{transform:translateY(min(74px,15vw))}
+}
+
 /* ══ MAINTENANCE (html[data-maintenance]): the door alone ═══════════════════════════════════════════════
    The planets turn on their orbits but are only the picture: no names, no rings about them, nothing to press.
    In place of the way in, the message ("Launching soon", "Back shortly"): a quiet line in the lockup's own gold,

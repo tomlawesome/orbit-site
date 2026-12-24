@@ -7,8 +7,8 @@
  * 2026-10-27): every font, script, style and picture is served by the site itself, and the policy names no outside
  * host for scripts, styles or fonts. Every page of the walk below must run without one violation.
  *
- *   W1  the landing (/), the maintenance door a visitor meets
- *   W2  the landing past the maintenance door (/?preview)
+ *   W1  the landing (/), what a visitor meets (the open site; the maintenance door if the site is closed)
+ *   W2  the landing with ?preview (/?preview): past the maintenance door if closed, the same page when open
  *   W3  the install section (/?preview#install): #installpad becomes visible
  *   W4  a docs page with a Mermaid diagram (/?preview#docs/overview/one-app-standard-parts): its figure[data-mermaid]
  *       is there and the diagram is drawn (an svg inside the figure), on every host, network or none: the library is
@@ -180,7 +180,7 @@ const NOT_FOUND = ["no-such-page-csp-test", "de/no-such-page-csp-test"];
 const NF_FACES = [["Space Grotesk", 500], ["JetBrains Mono", 400], ["Inter", 400]];
 const walkAll = async () => {
   await walk("W1", "the landing: no policy violation", "", async () => {});
-  await walk("W2", "the landing past maintenance (?preview): no policy violation", "?preview", async () => {});
+  await walk("W2", "the landing with ?preview (past maintenance if closed): no policy violation", "?preview", async () => {});
   await walk("W3", "the install section: no policy violation", "?preview#install", async (page) => {
     await page.locator("#installpad").waitFor({ state: "visible", timeout: 60000 });
   });
@@ -343,7 +343,7 @@ const noOutsideRequests = async () => {
   if (!wanted("N1")) return;
   const steps = [
     ["the landing", "", async () => {}],
-    ["the landing past maintenance", "?preview", async () => {}],
+    ["the landing with ?preview (past maintenance if closed)", "?preview", async () => {}],
     ["the install section", "?preview#install", async (page) => { await page.locator("#installpad").waitFor({ state: "visible", timeout: 60000 }); }],
     ["the docs diagram", "?preview#docs/overview/one-app-standard-parts", async (page) => {
       await page.locator("#docspad figure[data-mermaid]").first().waitFor({ state: "attached", timeout: 30000 }).catch(() => {});

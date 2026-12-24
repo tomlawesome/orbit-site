@@ -1,12 +1,14 @@
 <!doctype html>
-<!-- data-maintenance: the site is in maintenance mode. The door stands alone: its planets turn but open nothing,
-     and in place of the way in is the attribute's message ("Back shortly" if it gives none). Take the attribute away
-     and the whole site is back. -->
-<html lang="en-GB" data-theme="afterdark" class="rich" data-maintenance="Launching soon" data-i18n-attr="data-maintenance:launching-soon">
+<!-- The site is open. To close it (maintenance mode), put these two attributes on the html element and run
+     node tools/pages.mjs:
+     data-maintenance="Launching soon" data-i18n-attr="data-maintenance:launching-soon"
+     The door then stands alone: its planets turn but open nothing, and in place of the way in is the first one's
+     message ("Back shortly" if it gives none). -->
+<html lang="en-GB" data-theme="afterdark" class="rich">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HO8fseH+bDWuv+Zo3kOXGHTLuaBEqe51fwBqg+yYT9c=' 'sha256-WCDzQql1WYjXgO/FsbBY6L10yRoReEvXa/RbhS4RivA=' 'sha256-NI2u6dLU7iP743mzX+I3GPfGubqYCmRWFRvGZMEoFXo=' 'sha256-+6GoohSAaY0K6rJO5Dj5iGw+1TNlB8omZyio7FtpiQg='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
-  <!-- ?preview in the address shows the whole site past the maintenance door (for checking before launch) -->
+  <!-- ?preview in the address shows the whole site past the maintenance door, while the site is closed -->
   <script>if (/[?&]preview\b/.test(location.search)) document.documentElement.removeAttribute("data-maintenance");</script>
   <!-- auto-lang: the root only (tools/pages.mjs leaves it out of the translated pages, which never redirect). With no stored
        choice, the first of the browser's languages that the site is built in sends the visitor there once, the address's
@@ -162,6 +164,7 @@
         </div>
         <!-- /slot:lockup -->
         <h1 class="name">orbit</h1>
+        <div class="release" data-channel="alpha">alpha</div>
         <div class="gate-wrap"><!-- slot:gate --><button data-i18n="get-into-orbit" class="gate" id="gate" type="button">Get into Orbit</button><p class="notice"><span data-i18n="back-shortly" class="t">Back shortly</span><span class="d" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p><!-- /slot:gate --></div>
       </div>
     </div>
@@ -369,6 +372,7 @@
           <circle cx="100" cy="100" r="72" fill="none" stroke="#8791b3" stroke-width="2"/>
           <g class="tr"><circle cx="163" cy="63.5" r="7" fill="#d8b45a"/></g></svg></div>
         <div class="name">orbit</div>
+        <div class="release" data-channel="alpha">alpha</div>
         <div class="gate-wrap"><!-- slot:gate --><button data-i18n="sign-back-in" class="gate" id="gate-back" type="button">Sign back in</button><!-- /slot:gate --></div>
       </div>
       <div class="farewell">
@@ -520,7 +524,7 @@
           <div class="prose">
             <span data-i18n="the-relay" class="kicker">The relay</span>
             <h2 data-i18n="forward-then-file">Forward, then file.</h2>
-            <p data-i18n="every-household-has-its-own" class="big">Every household has its own relay address.</p>
+            <p data-i18n="every-household-has-its-own" class="big">Every member has their own relay address.</p>
             <p data-i18n="forward-a-bill-or-a">Forward a bill or a policy to it. Orbit reads the attachment, works out what it is, and asks before anything is added. Your mail stays in your mailbox; Orbit only ever reads a copy.</p>
           </div>
           <figure class="stage">
@@ -553,8 +557,8 @@
             <h2 data-i18n="one-app-standard-parts">One app. Standard parts.</h2>
             <p data-i18n="three-containers-on-a-linux">Three containers on a Linux machine of your own, set up by one command. Nothing exotic to learn, nothing to babysit.</p>
             <dl class="spec">
-              <div><dt data-i18n="you-bring">You bring</dt><dd data-i18n="a-linux-host-with-docker">A Linux host with Docker and a domain with HTTPS. Sign in with Orbit's own accounts, or with a provider you already use (any OpenID Connect, such as Authentik) if you would rather.</dd></div>
-              <div><dt data-i18n="it-runs">It runs</dt><dd data-i18n="orbit-itself-postgresql-18-for">Orbit itself, PostgreSQL&nbsp;18 for your records, and ClamAV to check every upload before it is kept. That is all it needs. ClamAV wants about 4&nbsp;GB of memory of its own; an administrator can turn scanning off.</dd></div>
+              <div><dt data-i18n="you-bring">You bring</dt><dd data-i18n="a-linux-host-with-docker">A Linux host (64-bit Intel or AMD) with Docker, and a domain with HTTPS. Sign in with Orbit's own accounts, or with a provider you already use (any OpenID Connect, such as Authentik) if you would rather.</dd></div>
+              <div><dt data-i18n="it-runs">It runs</dt><dd data-i18n="orbit-itself-postgresql-18-for">Orbit itself, PostgreSQL&nbsp;18 for your records, and ClamAV to check every upload before it is kept. That is all it needs. A fourth, Apache Tika, is optional: it reads your documents, so Orbit can suggest the details. ClamAV wants about 4&nbsp;GB of memory of its own; an administrator can turn scanning off.</dd></div>
               <div><dt data-i18n="if-you-like">If you like</dt><dd data-i18n="email-reminders-push-notifications-to">Email reminders, push notifications to your phone, and an inbox you forward documents to.</dd></div>
               <div><dt data-i18n="your-data">Your data</dt><dd data-i18n="on-your-own-disk-records">On your own disk: records in the database, documents encrypted at rest.</dd></div>
               <div><dt data-i18n="updates">Updates</dt><dd data-i18n="run-the-installer-again-every">Run the installer again. Every release is pinned to an exact image, and your settings carry over.</dd></div>

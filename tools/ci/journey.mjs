@@ -173,6 +173,18 @@ if (maintenance) {
   });
 }
 
+if (!maintenance) {
+  /* the site is open (#203): the door carries the release tag, alpha, and the way in shows */
+  await step("open: the release tag on the door reads alpha, and the gate is visible", async () => {
+    await page.goto(SITE, { waitUntil: "load" });
+    const tag = page.locator("#door .release");
+    await tag.waitFor({ state: "visible", timeout: 30000 });
+    const words = (await tag.textContent())?.trim();
+    if (words !== "alpha") throw new Error(`the release tag reads ${JSON.stringify(words)}, not "alpha"`);
+    await page.locator("#door #gate").waitFor({ state: "visible", timeout: 30000 });
+  });
+}
+
 /* The landings: each one reached, and a docs page opened. `prefix` is
    "" when the site is open, and "?preview" past the maintenance door
    (the query removes maintenance mode for that page load). */
