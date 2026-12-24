@@ -89,7 +89,7 @@ const docsOpen = async (page) => {
 
 let browser = null;
 const run = async (name, opts, fn) => {
-  if (process.env.ONLY && !name.startsWith(process.env.ONLY)) return; /* ONLY=G runs the cases whose name starts with G, for a quick local run */
+  if (process.env.I18N_JOURNEY_ONLY && !name.startsWith(process.env.I18N_JOURNEY_ONLY)) return; /* I18N_JOURNEY_ONLY=G runs the cases whose name starts with G, for a quick local run */
   let ctx = null;
   try {
     ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, reducedMotion: "reduce", ...opts.context });

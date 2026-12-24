@@ -1208,7 +1208,7 @@ html.rich .planets .trdot .trail{display:block;position:absolute;left:calc(-75 *
    room). Below 480px the ring is too small for the name, the tag and a translated button (German, Spanish) */
 @media (max-width:479.98px){
   #dusk .lockup .release{display:none}
-  html.rich #dusk:not(.asdawn) .lockup .gate-wrap{transform:translateY(min(74px,15vw))}
+  #dusk:not(.asdawn) .lockup:has(.release) .gate-wrap{transform:translateY(min(74px,15vw))}
 }
 
 /* ══ MAINTENANCE (html[data-maintenance]): the door alone ═══════════════════════════════════════════════
