@@ -37,6 +37,8 @@
  *       all twelve months); N2 every page word comes from the catalogue (en.js served marked) and kept data does not; N3 a
  *       translation cannot break the page (en.js served as markup and quotes, shown as text); N4 de, ja and ar write dates,
  *       relative times, month counts and money in the page's language, leave no English phrase or Latin letter but kept data
+ *   G1-G3 (#203) the release tag on a phone, in German: the goodbye at 390x844 shows no tag and its button is inside the ring; at 1440x900
+ *       the tag shows and the button is inside the ring; the door at 390x844 shows the tag
  *   J13 (#164) the docs pad: a query that matches shows the filtered heading with a count; a query that matches nothing
  *       shows the empty state
  *
@@ -87,6 +89,7 @@ const docsOpen = async (page) => {
 
 let browser = null;
 const run = async (name, opts, fn) => {
+  if (process.env.ONLY && !name.startsWith(process.env.ONLY)) return; /* ONLY=G runs the cases whose name starts with G, for a quick local run */
   let ctx = null;
   try {
     ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, reducedMotion: "reduce", ...opts.context });
@@ -1355,6 +1358,44 @@ try {
       }
     });
   }
+  /* G1-G3 (#203, spec 7) the release tag on a phone, in German: the goodbye under 480 wide shows no tag, and its button stands
+     inside the ring; from 480 up the tag shows and the button is inside the ring; the door shows the tag at every size.
+     "Inside the ring": R - hypot(b.width/2 - rr, b.y + rr - cy) - rr >= 0, ring = #dusk .lockup .glyph circle[r="72"]'s box,
+     R its width/2, cy its centre, b the button's box, rr = b.height/2. ?preview is harmless on an open site. */
+  const shownIn = (page, sel) => page.evaluate((q) => { const el = document.querySelector(q); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; }, sel);
+  /* as journey.mjs signedOut(): the page is ready when the install planet is .ready; the gate, the sky, then Sign out */
+  const toGoodbye = async (page) => {
+    await page.goto(`${SITE}de/?preview`, { waitUntil: "load" });
+    await page.locator("#door .planet[data-section=install].ready").waitFor({ state: "attached", timeout: 120000 });
+    await page.locator("#gate").click({ timeout: 120000 });
+    await page.waitForFunction(() => { const h = document.querySelector("#home"); return !!h && h.getBoundingClientRect().width > 0 && !document.body.classList.contains("at-door") && !document.querySelector("#hero.flying"); }, null, { timeout: 120000 });
+    await page.evaluate(() => document.querySelector("#signout").click());
+    await page.locator("#gate-back").waitFor({ state: "visible", timeout: 120000 });
+    /* settled: the button's box the same on two reads */
+    let last = "";
+    for (let i = 0; i < 100; i++) { const now = await page.evaluate(() => JSON.stringify(document.querySelector("#gate-back").getBoundingClientRect())); if (now === last) break; last = now; await page.waitForTimeout(300); }
+  };
+  const inRing = (page) => page.evaluate(() => {
+    const c = document.querySelector('#dusk .lockup .glyph circle[r="72"]'), g = document.querySelector("#gate-back");
+    if (!c || !g) return { error: `circle ${!!c}, button ${!!g}` };
+    const ring = c.getBoundingClientRect(), b = g.getBoundingClientRect(), R = ring.width / 2, cy = ring.y + ring.height / 2, rr = b.height / 2;
+    const margin = R - Math.hypot(b.width / 2 - rr, b.y + rr - cy) - rr;
+    return { margin: Math.round(margin * 10) / 10, R: Math.round(R * 10) / 10, button: [Math.round(b.width), Math.round(b.height), Math.round(b.y)], cy: Math.round(cy) };
+  });
+  for (const [id, size, tagShown] of [["G1", { width: 390, height: 844 }, false], ["G2", { width: 1440, height: 900 }, true]]) {
+    await run(id, { context: { locale: "de-DE", viewport: size }, stored: "de" }, async (page) => {
+      await toGoodbye(page);
+      const tag = await shownIn(page, "#dusk .release");
+      check(`${id}a de, goodbye at ${size.width}x${size.height}: the release tag is ${tagShown ? "visible" : "not visible"}`, tag === tagShown, `#dusk .release visible: ${tag}`);
+      const m = await inRing(page);
+      check(`${id}b de, goodbye at ${size.width}x${size.height}: #gate-back is inside the ring`, !m.error && m.margin >= 0, JSON.stringify(m));
+    });
+  }
+  await run("G3", { context: { locale: "de-DE", viewport: { width: 390, height: 844 } }, stored: "de" }, async (page) => {
+    await page.goto(`${SITE}de/?preview`, { waitUntil: "load" });
+    await page.locator("#door").waitFor({ state: "visible", timeout: 120000 });
+    check("G3 de, door at 390x844: #door .release is visible", await shownIn(page, "#door .release"), "visible or not");
+  });
 } catch (e) {
   check("harness", false, String(e && e.stack || e));
 } finally {
