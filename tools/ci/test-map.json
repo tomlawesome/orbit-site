@@ -183,6 +183,13 @@
       "gates": ["firefox"],
       "seconds": { "firefox": 85, "chromium": 118 }
     },
+    "screens": {
+      "file": "tools/ci/screens-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 200, "chromium": 200 }
+    },
     "freeze": {
       "file": "tools/ci/freeze.mjs",
       "groups": ["page", "worlds", "harness"],
