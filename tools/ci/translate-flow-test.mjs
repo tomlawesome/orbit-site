@@ -70,7 +70,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { startFake } from "./fake-claude.mjs";
-import { T, REPO, swap, translateHtml, mkFixture, runTool, argsFor, snapshot, reportNames, hash16, sectionHash, textOf, summaryOf, PL_KEY, PL_EN, AR, formText, pluralScript } from "./translate-fixture.mjs";
+import { T, REPO, swap, translateHtml, PICTURES, searchOf, mkFixture, runTool, argsFor, snapshot, reportNames, hash16, sectionHash, textOf, summaryOf, PL_KEY, PL_EN, AR, formText, pluralScript } from "./translate-fixture.mjs";
 
 const RULE_A = /skeleton|\btags?\b|\(a\)/i, RULE_K = /holes?|placeholder|\{|\btags?\b|\(k\)/i;
 const TOP = "docs/readme/top", dropStrong = (a) => { a.html = a.html.replace("<strong>", "").replace("</strong>", ""); return a; };
@@ -849,6 +849,91 @@ await T.attempt("P9g ja space rule", async () => {
       T.exit(`P9g ${name}: the run exits 0`, r, 0);
       const cat = fx.read("assets/i18n/ja.json"), st = fx.read("tools/i18n/state/ja.json");
       T.check(`P9h a ${name} answer is ${kept ? "a broken rule: retried and kept in English" : "accepted and written"}`, kept ? cat[K] === en && st.kept.includes(K) && fake.batches.length === 2 : cat[K] === text && !st.kept.includes(K) && fake.batches.length === 1, `${JSON.stringify(cat[K])} kept ${JSON.stringify(st.kept)}, ${fake.batches.length} batches`);
+    } finally { await fake.close(); fx.cleanup(); }
+  }
+});
+/* ---- #201 part 2 and 3, the writers: the picture table and search.json in the translated folders ---- */
+const i18nShape = (fx, lang, ...more) => spawnSync(process.execPath, ["tools/ci/docs-i18n-shape.mjs", `assets/docs-i18n/${lang}`, "tools/docs-sources.json", "assets/docs", ...more], { cwd: fx.dir, encoding: "utf8" });
+const keysOf = (o) => JSON.stringify(Object.keys(o).sort());
+/* what a folder in the new layout must be, given its pages: no pictures or text in the index entries, pictures on the pages as English's, search.json of the pages' own text */
+function checkNewLayout(name, fx, lang) {
+  const d = `assets/docs-i18n/${lang}`, pages = fx.sources.map((s) => fx.read(`${d}/${s.slug}.json`));
+  T.check(`${name} ${lang}: each page carries the English page's pictures unchanged (the readme's table; none on a page that had none)`, pages.every((p) => JSON.stringify(p.pictures) === JSON.stringify(fx.pages[p.slug].pictures)) && JSON.stringify(pages[0].pictures) === JSON.stringify(PICTURES), JSON.stringify(pages.map((p) => p.pictures)));
+  const idx = fx.read(`${d}/index.json`);
+  T.check(`${name} ${lang}: no index entry has pictures, and no index section has text`, idx.sources.length === fx.sources.length && idx.sources.every((e) => !("pictures" in e) && e.sections.every((s) => !("text" in s))), JSON.stringify(idx.sources.map((e) => [Object.keys(e), Object.keys(e.sections[0])])).slice(0, 200));
+  T.check(`${name} ${lang}: the page files keep their text`, pages.every((p) => p.sections.every((s) => typeof s.text === "string" && s.text.length)), "a section has no text");
+  const found = fx.exists(`${d}/search.json`) ? fx.read(`${d}/search.json`) : null;
+  T.check(`${name} ${lang}: search.json holds the TRANSLATED text, { sources: [ { slug, sections: [ { id, text } ] } ] }, as the pages have it`, !!found && JSON.stringify(found) === JSON.stringify(searchOf(pages)), found ? JSON.stringify(found).slice(0, 160) : "no search.json");
+  T.check(`${name} ${lang}: and that text is not the English (a section that was translated differs)`, !!found && found.sources.some((e, k) => e.sections.some((s, j) => s.text !== fx.pages[e.slug].sections[j].text)), "the text is English's");
+  const shape = i18nShape(fx, lang);
+  T.check(`${name} ${lang}: docs-i18n-shape accepts the folder`, shape.status === 0, `exit ${shape.status}: ${(shape.stdout + shape.stderr).slice(0, 300)}`);
+}
+
+await T.attempt("W12", async () => {
+  /* a language made from nothing, from English in the new layout */
+  const fx = mkFixture(); fx.newLayout();
+  const fake = await startFake();
+  try {
+    const r = await runTool(fx, argsFor(fx, fake, "--langs", "de,ja"));
+    T.exit("W12a a run for de and ja from new-layout English exits 0", r, 0);
+    if (r.code !== 0) return;
+    for (const lang of ["de", "ja"]) checkNewLayout("W12b", fx, lang);
+    T.check("W12c a section's html is the translation's alone: no srcset or width added to the pictures", !/srcset|\bwidth=|\bheight=/.test(fx.read("assets/docs-i18n/de/readme.json").sections.map((s) => s.html).join("")), "an attribute was added");
+    T.check("W12d no img/ folder in a translated folder", !fx.exists("assets/docs-i18n/de/img"), "img/ present");
+  } finally { await fake.close(); fx.cleanup(); }
+});
+
+await T.attempt("W13", async () => {
+  /* a language up to date in the old layout; English changes layout alone, its sections the same */
+  const fx = mkFixture(); fx.translated("de");
+  const before = fx.read("assets/docs-i18n/de/readme.json").sections, beforeGuide = fx.read("assets/docs-i18n/de/guide.json").sections;
+  T.check("W13 setup: the language folder is in the old layout", !fx.exists("assets/docs-i18n/de/search.json") && "text" in fx.read("assets/docs-i18n/de/index.json").sources[0].sections[0], "not old");
+  fx.newLayout();
+  const fake = await startFake();
+  try {
+    const r = await runTool(fx, argsFor(fx, fake, "--langs", "de"));
+    T.exit("W13a a layout change alone exits 0", r, 0);
+    if (r.code !== 0) return;
+    T.check("W13b nothing is asked of the API: no request at all, no section sent to be translated", fake.requests.length === 0 && fake.posts === 0, `${fake.requests.length} requests, ${fake.posts} batches`);
+    T.check("W13c the sections are the ones it had (not translated again)", JSON.stringify(fx.read("assets/docs-i18n/de/readme.json").sections) === JSON.stringify(before) && JSON.stringify(fx.read("assets/docs-i18n/de/guide.json").sections) === JSON.stringify(beforeGuide), "a section changed");
+    T.check("W13d yet the folder is rewritten in the new layout: search.json is there", fx.exists("assets/docs-i18n/de/search.json"), "no search.json");
+    checkNewLayout("W13e", fx, "de");
+    const same = i18nShape(fx, "de", "--same-english");
+    T.check("W13f docs-i18n-shape --same-english accepts it (every page is stamped with the new English's generated)", same.status === 0, `exit ${same.status}: ${(same.stdout + same.stderr).slice(0, 300)}`);
+  } finally { await fake.close(); fx.cleanup(); }
+});
+
+await T.attempt("W14", async () => {
+  /* old-layout English: the output is as today, and a search.json left in a language's folder does not survive */
+  const check14 = (name, fx) => {
+    const d = "assets/docs-i18n/de", idx = fx.read(`${d}/index.json`), pages = fx.sources.map((s) => fx.read(`${d}/${s.slug}.json`));
+    T.check(`${name}: no search.json is left`, !fx.exists(`${d}/search.json`), "search.json survived");
+    T.check(`${name}: the layout is the old one (every index section has text, no pictures anywhere)`, idx.sources.every((e) => !("pictures" in e) && e.sections.every((s) => typeof s.text === "string")) && pages.every((p) => !("pictures" in p)), "not old");
+    const shape = i18nShape(fx, "de");
+    T.check(`${name}: docs-i18n-shape accepts the folder`, shape.status === 0, `exit ${shape.status}: ${(shape.stdout + shape.stderr).slice(0, 300)}`);
+  };
+  { /* from nothing */
+    const fx = mkFixture(), fake = await startFake();
+    try {
+      mkdirSync(fx.at("assets/docs-i18n/de"), { recursive: true }); writeFileSync(fx.at("assets/docs-i18n/de/search.json"), JSON.stringify({ sources: [] }));
+      const r = await runTool(fx, argsFor(fx, fake, "--langs", "de"));
+      T.exit("W14a old-layout English, a stray search.json in the folder: exit 0", r, 0);
+      if (r.code === 0) check14("W14a from nothing", fx);
+    } finally { await fake.close(); fx.cleanup(); }
+  }
+  { /* up to date: nothing sent, the stray file still goes and the rest is untouched */
+    const fx = mkFixture(), fake = await startFake();
+    try {
+      fx.translated("de");
+      const read = () => ["readme", "guide"].map((f) => JSON.stringify(fx.read(`assets/docs-i18n/de/${f}.json`).sections));
+      const was = read();
+      writeFileSync(fx.at("assets/docs-i18n/de/search.json"), JSON.stringify({ sources: [] }));
+      const r = await runTool(fx, argsFor(fx, fake, "--langs", "de"));
+      T.exit("W14b old-layout English, a language up to date and a stray search.json: exit 0", r, 0);
+      if (r.code === 0) {
+        check14("W14b up to date", fx);
+        T.check("W14b nothing was asked of the API and the translated sections are as they were", fake.requests.length === 0 && JSON.stringify(read()) === JSON.stringify(was), `${fake.requests.length} requests`);
+      }
     } finally { await fake.close(); fx.cleanup(); }
   }
 });

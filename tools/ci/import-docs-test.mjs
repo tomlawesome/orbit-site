@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { deflateSync } from "node:zlib";
-import { checkDocs } from "./docs-shape.mjs";
+import { checkDocs, COPY } from "./docs-shape.mjs";
 
 let failed = false;
 const check = (name, ok, detail) => {
@@ -381,7 +381,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
 
   if (pagesOk) {
     const want = [nA, nB, nC, nE, nW, ...Array.from({ length: 16 }, (_, i) => `${sha16(png(2000 + i))}.png`), ...Array.from({ length: 16 }, (_, i) => `${sha16(png(3000 + i))}.png`)].sort();
-    const have = imgFiles();
+    const have = imgFiles().filter((f) => !COPY.test(f)); // the smaller copies (#201) are the shape check's, E5
     check("E2 img/ holds exactly the pictures the sections use (37 files; the pre-seeded unused ones are gone)",
       JSON.stringify(have) === JSON.stringify(want), `has ${have.length} files, want ${want.length}; missing ${JSON.stringify(want.filter((x) => !have.includes(x)))}; extra ${JSON.stringify(have.filter((x) => !want.includes(x)))}`);
     check("E2 the unused pictures that were already there are removed", !have.includes("0123456789abcdef.png") && !have.includes("fedcba9876543210.jpg"), `has ${JSON.stringify(have.filter((x) => /^(0123|fedc)/.test(x)))}`);
@@ -426,7 +426,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     check("E4 the 17th picture of a source becomes a link to its file in the repo", link(html("launcher"), `https://github.com/${lastL}/blob/main/p16.png`, "Launch 16"), "no link to p16.png reading Launch 16 in the launcher page");
     check("E4 the 17th picture is warned about, naming the source and the address", warned(r1, "p16.png", bySlug.launcher), `stderr: ${r1.stderr.slice(0, 200)}`);
     check("E4 the 16th picture is an img (control: only the 17th is a link)", !link(html("launcher"), `https://github.com/${lastL}/blob/main/p15.png`, "Launch 15") && html("launcher").includes(`${sha16(png(3015))}.png`), "the 16th is not a copied img");
-    check("E4 pictures that were copied raise no warning (control)", !["a.png", "a-copy.png", "b.png", "c.gif", "w.webp", "edge.png", "sec/p0.png"].some((n) => lines(r1).some((l) => l.includes(n))),
+    check("E4 pictures that were copied raise no warning of a picture not copied (control)", !["a.png", "a-copy.png", "b.png", "c.gif", "w.webp", "edge.png", "sec/p0.png"].some((n) => lines(r1).some((l) => l.includes(n) && l.includes("not copied"))),
       `stderr names a copied picture: ${lines(r1).filter((l) => /a\.png|b\.png|c\.gif|w\.webp|edge\.png|sec\/p0/.test(l)).slice(0, 2).join(" | ")}`);
 
     // no raw host anywhere
@@ -448,19 +448,280 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     writeSources(true);
     const r2 = run();
     check("E6 a second import exits 0", r2.status === 0, `status ${r2.status}; stderr: ${r2.stderr.slice(0, 300)}`);
-    const have2 = imgFiles();
+    const have2 = imgFiles().filter((f) => !COPY.test(f));
     check("E6 a picture no section uses any more is removed (the webp and the 1 MiB one)", !have2.includes(nW) && !have2.includes(nE), `still has ${JSON.stringify(have2.filter((x) => x === nW || x === nE))}`);
     check("E6 a picture another source still uses stays (a-copy.png is gone from the readme, but a.png is still used twice)", have2.includes(nA), `has ${JSON.stringify(have2.slice(0, 4))}`);
     check("E6 the other pictures stay (control: 37 minus the two removed is 35)", have2.length === 35 && have2.includes(nB) && have2.includes(nC), `has ${have2.length} files`);
     const shape2 = (() => { try { return checkDocs(out, sources); } catch (e) { return [`threw: ${e.message}`]; } })();
     check("E6 the output of the second import passes the docs shape check", shape2.length === 0, JSON.stringify(shape2.slice(0, 3)));
-    const r3 = run();
+    const all2 = imgFiles(), r3 = run();
     check("E6 a third import of the same sources leaves the same files (control: the same bytes give the same file)",
-      r3.status === 0 && JSON.stringify(imgFiles()) === JSON.stringify(have2), `status ${r3.status}; ${imgFiles().length} files vs ${have2.length}`);
+      r3.status === 0 && JSON.stringify(imgFiles()) === JSON.stringify(all2), `status ${r3.status}; ${imgFiles().length} files vs ${all2.length}`);
   }
   rmSync(tmp, { recursive: true, force: true });
 }
 
+
+// ------------------------------------------------- sized pictures, one smaller copy and search.json (#201 part 2 and 3) --
+// The importer writes, per page, `pictures` { "<16 hex>.<ext>": { w, h, v } } and, per picture, one lossless WebP copy
+// img/<16 hex>-<width>.webp at most 1440 wide (never enlarged, only if smaller than the original, at most 3 MiB in all);
+// the index loses `text`, which goes to search.json beside it. Specified in issue #201, parts 2 and 3, from the readers'
+// side (docs-shape.mjs judges what the import writes). The pictures are made with sharp, so their sizes are known.
+{
+  const { default: sharp } = await import("sharp");
+  const { randomBytes } = await import("node:crypto");
+  const { utimesSync, lstatSync } = await import("node:fs");
+  const sources0 = JSON.parse(readFileSync("tools/docs-sources.json", "utf8"));
+  const O = "tomlawesome/orbit";
+  const COPY_MAX = 1440, THREE_MIB = 3 * MIB;
+  const gradient = (w, h, k = 0) => { // smooth and easy to shrink, as a screenshot is
+    const b = Buffer.alloc(w * h * 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 3; b[i] = ((x / 12 | 0) + k) & 255; b[i + 1] = ((y / 8 | 0) + 3 * k) & 255; b[i + 2] = (((x + y) / 20 | 0) + 5 * k) & 255; }
+    return sharp(b, { raw: { width: w, height: h, channels: 3 } });
+  };
+  const noise = (w, h, mask = 255) => { const b = randomBytes(w * h * 3); for (let i = 0; i < b.length; i++) b[i] &= mask; return sharp(b, { raw: { width: w, height: h, channels: 3 } }); };
+  const tmpRoots = [];
+  /* a scratch checkout of every source, the importer copied from tools/ and run on it; `sources` rewrites the list the copy reads */
+  const world = (sources = sources0) => {
+    const tmp = mkdtempSync(join(tmpdir(), "import-sized-")); tmpRoots.push(tmp);
+    const repoCopy = join(tmp, "repo");
+    cpSync("tools", join(repoCopy, "tools"), { recursive: true, filter: (p) => !/node_modules/.test(p) });
+    symlinkSync(join(process.cwd(), "tools", "node_modules"), join(repoCopy, "tools", "node_modules"));
+    writeFileSync(join(repoCopy, "tools", "docs-sources.json"), JSON.stringify(sources));
+    mkdirSync(join(repoCopy, "assets", "docs"), { recursive: true });
+    const from = join(tmp, "checkout"), fromL = `${from}-launcher`, out = join(tmp, "out"), warnFile = join(tmp, "warnings.txt");
+    const put = (dir, path, data) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), data); };
+    const stub = (s) => `# ${s.name}\n\nAbout ${s.name}.\n\n## Quick start\n\nText for ${s.name}.\n\n## Details\n\nMore text.\n`;
+    const w = {
+      sources, out, warnFile, put: (path, data) => put(from, path, data),
+      /* every source gets its stub; the readme gets `readme` (a list of markdown lines) */
+      write(readme) { for (const s of sources) put(s.repo === O ? from : fromL, s.path, s.slug === "readme" ? readme.join("\n") : stub(s)); },
+      run() {
+        const r = spawnSync(process.execPath, ["tools/import-docs.mjs", "--from", from, "--out", out, "--warnings", warnFile], { cwd: repoCopy, encoding: "utf8", timeout: 240000, env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+        return { status: r.status, stderr: r.stderr ?? "", err: r.error ? String(r.error.message) : "" };
+      },
+      page: (slug) => JSON.parse(readFileSync(join(out, `${slug}.json`), "utf8")),
+      index: () => JSON.parse(readFileSync(join(out, "index.json"), "utf8")),
+      search: () => JSON.parse(readFileSync(join(out, "search.json"), "utf8")),
+      imgs: () => (existsSync(join(out, "img")) ? readdirSync(join(out, "img")).sort() : []),
+      /* every file under out with its bytes' hash, and (copies and pictures) its mtime */
+      files() { const m = new Map(); const walk = (d, rel) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name), r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(p, r); else m.set(r, { sha: sha16(readFileSync(p)), mtime: statSync(p).mtimeMs }); } }; if (existsSync(out)) walk(out, ""); return m; },
+      warnings: () => (existsSync(warnFile) ? readFileSync(warnFile, "utf8") : "").split("\n").filter(Boolean).map((l) => { const [repo, path, kind, ...msg] = l.split("\t"); return { repo, path, kind, message: msg.join("\t") }; }),
+      shape: () => { try { return checkDocs(out, sources); } catch (e) { return [`threw: ${e.message}`]; } },
+      md: (name, alt) => `![${alt}](docs/img/${name})`,
+    };
+    return w;
+  };
+  const chunks = (b) => { const list = []; for (let o = 12; o + 8 <= b.length;) { const size = b.readUInt32LE(o + 4); list.push(b.toString("latin1", o, o + 4)); o += 8 + size + (size & 1); } return list; };
+  /* lossless WebP: a RIFF/WEBP file whose image chunk is VP8L (the first chunk, or after a VP8X's header chunk); lossy has "VP8 " */
+  const losslessWebp = (b) => b.length > 20 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" && (() => { const c = chunks(b); const first = c.find((x) => x === "VP8L" || x === "VP8 "); return first === "VP8L" && (c[0] === "VP8L" || c[0] === "VP8X"); })();
+  const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `gave ${JSON.stringify(got)} (want ${JSON.stringify(want)})`);
+
+  // the pictures
+  const BIG = await gradient(2880, 1800, 1).png().toBuffer();          // 2880x1800, shrinks to a few KB as lossless WebP
+  const SMALL = await gradient(900, 600, 2).png().toBuffer();          // narrower than 1440: never enlarged
+  const NOISY = await noise(500, 400).jpeg({ quality: 80 }).toBuffer(); // a lossless copy of this is far larger than the JPEG
+  const ROT = await gradient(300, 200, 3).jpeg().withMetadata({ orientation: 6 }).toBuffer(); // stored 300x200, shown 200x300
+  const GIF = gif(33);
+  const BROKEN = padded(PNG_SIG, 300);                                 // a PNG's leading bytes and nothing decodable
+  const TALL = await sharp({ create: { width: 20001, height: 1, channels: 3, background: "#123456" } }).png().toBuffer(); // a side over 20000
+  const frames = await Promise.all([noise(200, 100).raw().toBuffer(), noise(200, 100).raw().toBuffer()]);
+  const ANIM = await sharp(Buffer.concat(frames), { raw: { width: 200, height: 200, channels: 3, pageHeight: 100 } }).webp({ lossless: true, loop: 0, delay: [100, 100] }).toBuffer(); // two frames, 200x100 each
+  const meta = async (b, o) => sharp(b, o).metadata();
+  check("N0 setup: the test pictures are what they claim", BIG.length <= MIB && (await meta(BIG)).width === 2880 && (await meta(ROT)).orientation === 6 && (await meta(ANIM, { animated: true })).pages === 2 && NOISY.length < (await sharp(NOISY).webp({ lossless: true }).toBuffer()).length,
+    `big ${BIG.length} bytes, rot orientation ${(await meta(ROT)).orientation}, anim pages ${(await meta(ANIM, { animated: true })).pages}`);
+  const P = (b, ext) => `${sha16(b)}.${ext}`;
+  const nBig = P(BIG, "png"), nSmall = P(SMALL, "png"), nNoisy = P(NOISY, "jpg"), nRot = P(ROT, "jpg"), nGif = P(GIF, "gif"), nBroken = P(BROKEN, "png"), nTall = P(TALL, "png"), nAnim = P(ANIM, "webp");
+  const copyName = (n, width) => `${n.slice(0, 16)}-${width}.webp`;
+  const readme = (...items) => ["# Orbit", "", "## Quick start", "", "Intro text.", "", ...items.flatMap((i) => [i, ""]), "## More", "", "Second part.", ""];
+
+  const A = world();
+  const all = [["big.png", BIG, "Big"], ["small.png", SMALL, "Small"], ["noisy.jpg", NOISY, "Noisy"], ["rot.jpg", ROT, "Rotated"], ["c.gif", GIF, "Gif"], ["broken.png", BROKEN, "Broken"], ["tall.png", TALL, "Tall"], ["anim.webp", ANIM, "Anim"]];
+  for (const [f, b] of all) A.put(`docs/img/${f}`, b);
+  const mdAll = readme(...all.map(([f, , alt]) => A.md(f, alt)));
+  A.write(mdAll);
+  const r1 = A.run();
+  check("N1 the import of the sized pictures exits 0", r1.status === 0, `status ${r1.status}${r1.err ? " " + r1.err : ""}; stderr: ${r1.stderr.slice(-300)}`);
+  const ok1 = r1.status === 0 && sources0.every((s) => existsSync(join(A.out, `${s.slug}.json`)));
+  if (ok1) {
+    const pics = A.page("readme").pictures ?? {};
+    // 1: a 2880x1800 PNG that shrinks well
+    same("N1 the big PNG's entry is { w: 2880, h: 1800, v: [1440] }", pics[nBig], { w: 2880, h: 1800, v: [1440] });
+    {
+      const f = join(A.out, "img", copyName(nBig, 1440)), have = existsSync(f);
+      const b = have ? readFileSync(f) : Buffer.alloc(0), m = have ? await meta(b).catch(() => ({})) : {};
+      check("N1 img/<16 hex>-1440.webp exists, is a WebP 1440 wide and smaller than the original", have && m.format === "webp" && m.width === 1440 && b.length < BIG.length, `exists ${have}, format ${m.format}, width ${m.width}, ${b.length} bytes vs ${BIG.length}`);
+      check("N1 the copy is lossless: its image chunk is VP8L (not the lossy VP8)", have && losslessWebp(b), `chunks ${have ? JSON.stringify(chunks(b)) : "no file"}`);
+    }
+    // 2: never enlarged
+    same("N2 a picture narrower than 1440 gets its own width: { w: 900, h: 600, v: [900] }", pics[nSmall], { w: 900, h: 600, v: [900] });
+    {
+      const f = join(A.out, "img", copyName(nSmall, 900)), m = existsSync(f) ? await meta(readFileSync(f)).catch(() => ({})) : {};
+      check("N2 its copy is 900 wide, the original's width", m.format === "webp" && m.width === 900, `format ${m.format}, width ${m.width}`);
+      check("N2 no copy of it is wider than the original (nothing at 1440)", !A.imgs().includes(copyName(nSmall, COPY_MAX)), `has ${JSON.stringify(A.imgs().filter((x) => x.startsWith(nSmall.slice(0, 16))))}`);
+    }
+    // 3: a copy that would not be smaller
+    same("N3 a picture whose copy would not be smaller gets w, h and v: []", pics[nNoisy], { w: 500, h: 400, v: [] });
+    check("N3 and no copy file, but the original is copied", !A.imgs().some((x) => x.startsWith(`${nNoisy.slice(0, 16)}-`)) && A.imgs().includes(nNoisy), `has ${JSON.stringify(A.imgs().filter((x) => x.startsWith(nNoisy.slice(0, 16))))}`);
+    // 4: a GIF; and bytes that cannot be decoded
+    check("N4 a GIF gets no entry (and is still copied)", !Object.hasOwn(pics, nGif) && A.imgs().includes(nGif), `entry ${JSON.stringify(pics[nGif])}, in img/ ${A.imgs().includes(nGif)}`);
+    check("N4 a file with a PNG's leading bytes that cannot be decoded gets no entry and is still copied as today", !Object.hasOwn(pics, nBroken) && A.imgs().includes(nBroken) && readFileSync(join(A.out, "img", nBroken)).equals(BROKEN), `entry ${JSON.stringify(pics[nBroken])}, in img/ ${A.imgs().includes(nBroken)}`);
+    const ns = A.warnings().filter((x) => x.kind === "picture-not-sized");
+    check("N4 the warnings file has a picture-not-sized line for it, under its source (repo, README.md)", ns.length >= 1 && ns.every((x) => x.repo === O && x.path === "README.md"), `picture-not-sized lines: ${JSON.stringify(ns)}`);
+    // a side over 20000 px
+    check("N4 a picture with a side over 20000 px gets no entry, is copied, and is warned of too (so two warnings in all: this and the undecodable one)", !Object.hasOwn(pics, nTall) && A.imgs().includes(nTall) && ns.length === 2, `entry ${JSON.stringify(pics[nTall])}, in img/ ${A.imgs().includes(nTall)}, ${ns.length} picture-not-sized lines`);
+    // an animated WebP
+    same("N4 an animated WebP gets its size and v: [] (its frame's size, 200x100)", pics[nAnim], { w: 200, h: 100, v: [] });
+    check("N4 and no copy of the animated WebP", !A.imgs().some((x) => x.startsWith(`${nAnim.slice(0, 16)}-`)), `has ${JSON.stringify(A.imgs().filter((x) => x.startsWith(nAnim.slice(0, 16))))}`);
+    // 5: EXIF rotation
+    check("N5 a JPEG stored 300x200 with EXIF orientation 6 gives its size after rotation, 200 wide and 300 tall", pics[nRot]?.w === 200 && pics[nRot]?.h === 300 && Array.isArray(pics[nRot]?.v), `entry ${JSON.stringify(pics[nRot])}`);
+    check("N1 the table names only the pictures the page shows, and every one of them with a size but the GIF and the two unreadable", JSON.stringify(Object.keys(pics).sort()) === JSON.stringify([nBig, nSmall, nNoisy, nRot, nAnim].sort()), `keys ${JSON.stringify(Object.keys(pics))}`);
+
+    // 10: index, search.json and the pages
+    const idx = A.index(), found = existsSync(join(A.out, "search.json")) ? A.search() : null;
+    check("N10 no index entry carries pictures, and no index section carries text", idx.sources.every((e) => !("pictures" in e) && e.sections.every((s) => !("text" in s))), `first index section keys ${JSON.stringify(Object.keys(idx.sources[0].sections[0]))}`);
+    check("N10 the page files keep their text (every section a string)", sources0.every((s) => A.page(s.slug).sections.every((x) => typeof x.text === "string")), "a page section lost its text");
+    check("N10 the readme page carries the picture table", "pictures" in A.page("readme"), `page keys ${JSON.stringify(Object.keys(A.page("readme")))}`);
+    check("N10 pages without a picture carry no pictures key", sources0.filter((s) => s.slug !== "readme").every((s) => !("pictures" in A.page(s.slug))), JSON.stringify(sources0.filter((s) => "pictures" in A.page(s.slug)).map((s) => s.slug)));
+    if (found) {
+      check("N10 search.json is { sources: [ { slug, sections: [ { id, text } ] } ] } and nothing else",
+        JSON.stringify(Object.keys(found)) === '["sources"]' && found.sources.every((e) => JSON.stringify(Object.keys(e).sort()) === '["sections","slug"]' && e.sections.every((s) => JSON.stringify(Object.keys(s).sort()) === '["id","text"]')), JSON.stringify(found).slice(0, 160));
+      same("N10 its sources and section ids are the index's, in the same order", found.sources.map((e) => [e.slug, e.sections.map((s) => s.id)]), idx.sources.map((e) => [e.slug, e.sections.map((s) => s.id)]));
+      same("N10 each text is the page's section text", found.sources.map((e) => e.sections.map((s) => s.text)), found.sources.map((e) => A.page(e.slug).sections.map((s) => s.text)));
+    } else check("N10 search.json is written beside index.json", false, `the folder holds ${readdirSync(A.out).join(",")}`);
+
+    // 11: the shape check, and the html as it was
+    const shape = A.shape();
+    check("N11 docs-shape accepts the whole folder", shape.length === 0, JSON.stringify(shape.slice(0, 3)));
+    const cli = spawnSync(process.execPath, ["tools/ci/docs-shape.mjs", A.out, "tools/docs-sources.json"], { encoding: "utf8", timeout: 120000 });
+    check("N11 node tools/ci/docs-shape.mjs <folder> exits 0", cli.status === 0, `status ${cli.status}; ${(cli.stdout ?? "").slice(0, 300)}`);
+    const html = A.page("readme").sections.map((s) => s.html).join("\n");
+    const tags = html.match(/<img\b[^>]*>/g) ?? [];
+    const want = all.map(([f, b, alt]) => `<img src="assets/docs/img/${P(b, f.split(".").pop())}" alt="${alt}" loading="lazy" />`).sort();
+    same("N11 each picture's tag is as the import wrote it before: src, alt, loading, and no width, height, srcset or sizes", tags.slice().sort(), want);
+
+    // 6: a second run with nothing changed
+    const old = new Date("2020-01-01T00:00:00Z");
+    for (const f of readdirSync(join(A.out, "img"))) utimesSync(join(A.out, "img", f), old, old);
+    const before = A.files();
+    const r2 = A.run();
+    const after = A.files();
+    check("N6 a second import of the same sources exits 0", r2.status === 0, `status ${r2.status}; stderr: ${r2.stderr.slice(-200)}`);
+    check("N6 every file keeps its bytes, and no file is added or removed", JSON.stringify([...before].map(([k, v]) => [k, v.sha])) === JSON.stringify([...after].map(([k, v]) => [k, v.sha])), `changed: ${[...after].filter(([k, v]) => before.get(k)?.sha !== v.sha).map(([k]) => k).join(", ") || "none"}; added/removed: ${[...after.keys()].filter((k) => !before.has(k)).concat([...before.keys()].filter((k) => !after.has(k))).join(", ") || "none"}`);
+    check("N6 the index keeps its generated stamp", A.index().generated === idx.generated, `${A.index().generated} vs ${idx.generated}`);
+    check("N6 no picture or copy is written again (an existing copy is not encoded again): their mtimes are unchanged", [...after].filter(([k]) => k.startsWith("img/")).every(([k, v]) => v.mtime === before.get(k)?.mtime), `rewritten: ${[...after].filter(([k, v]) => k.startsWith("img/") && v.mtime !== before.get(k)?.mtime).map(([k]) => k).join(", ")}`);
+    // a missing search.json alone: the same stamp, the file written again
+    if (found) {
+      const searchBytes = readFileSync(join(A.out, "search.json"));
+      rmSync(join(A.out, "search.json"));
+      const r3 = A.run();
+      check("N6 with search.json missing alone the import exits 0, the index keeps its generated stamp and search.json is written again, byte for byte", r3.status === 0 && A.index().generated === idx.generated && existsSync(join(A.out, "search.json")) && readFileSync(join(A.out, "search.json")).equals(searchBytes),
+        `status ${r3.status}; stamp ${A.index().generated} vs ${idx.generated}; search.json back ${existsSync(join(A.out, "search.json"))}`);
+    }
+
+    // 8: a copy no table names is removed, and a copy goes with its picture
+    const stale = `${"0123456789abcdef"}-700.webp`;
+    writeFileSync(join(A.out, "img", stale), webp(1));
+    A.write(readme(...all.filter(([f]) => f !== "small.png").map(([f, , alt]) => A.md(f, alt))));
+    const r4 = A.run();
+    check("N8 an import after a picture left its page exits 0", r4.status === 0, `status ${r4.status}; stderr: ${r4.stderr.slice(-200)}`);
+    check("N8 a copy no table names (planted in img/) is removed", !A.imgs().includes(stale), `still has ${stale}`);
+    check("N8 the copy of a picture no page shows any more is removed with it, the other copy stays", !A.imgs().includes(copyName(nSmall, 900)) && !A.imgs().includes(nSmall) && A.imgs().includes(copyName(nBig, 1440)), `img/ ${JSON.stringify(A.imgs().filter((x) => /^[0-9a-f]{16}-/.test(x)))}`);
+    check("N8 the table has lost the picture, and the folder is still accepted", !Object.hasOwn(A.page("readme").pictures ?? {}, nSmall) && A.shape().length === 0, JSON.stringify(A.shape().slice(0, 3)));
+
+    // 7: today's layout, imported again with the same sources, is a new stamp
+    const stamp = "2020-01-01T00:00:00.000Z";
+    rmSync(join(A.out, "search.json"), { force: true });
+    for (const f of A.imgs()) if (/^[0-9a-f]{16}-\d+\.webp$/.test(f)) rmSync(join(A.out, "img", f));
+    for (const s of sources0) { const p = A.page(s.slug); delete p.pictures; writeFileSync(join(A.out, `${s.slug}.json`), JSON.stringify(p)); }
+    { const i = A.index(); i.generated = stamp; i.sources.forEach((e) => { e.sections = A.page(e.slug).sections.map((x) => ({ id: x.id, title: x.title, summary: x.summary, text: x.text, subs: x.subs })); }); writeFileSync(join(A.out, "index.json"), JSON.stringify(i)); }
+    const r5 = A.run();
+    check("N7 a folder in today's layout imported again with the same sources exits 0", r5.status === 0, `status ${r5.status}; stderr: ${r5.stderr.slice(-200)}`);
+    check("N7 gets a NEW generated stamp, and the new files", A.index().generated !== stamp && Date.parse(A.index().generated) > Date.parse(stamp) && existsSync(join(A.out, "search.json")) && A.imgs().includes(copyName(nBig, 1440)), `generated ${A.index().generated}, search.json ${existsSync(join(A.out, "search.json"))}`);
+    check("N7 and the result is accepted", A.shape().length === 0, JSON.stringify(A.shape().slice(0, 3)));
+  }
+
+  // 9: the copies stay within 3 MiB in all
+  {
+    const B = world();
+    const six = await Promise.all([0, 1, 2, 3, 4, 5].map(() => noise(900, 600, 0xf0).png().toBuffer())); // each ~0.85 MiB, its copy ~8 % smaller: six copies would be about 4.6 MiB
+    six.forEach((b, i) => B.put(`docs/img/n${i}.png`, b));
+    B.write(readme(...six.map((_, i) => B.md(`n${i}.png`, `Noise ${i}`))));
+    const t0 = Date.now(), r = B.run(), secs = (Date.now() - t0) / 1000;
+    check("N9 an import of six pictures whose copies come to more than 3 MiB exits 0", r.status === 0, `status ${r.status}; stderr: ${r.stderr.slice(-200)}`);
+    if (r.status === 0) {
+      const pics = B.page("readme").pictures ?? {}, names = six.map((b) => P(b, "png"));
+      const copies = B.imgs().filter((x) => /^[0-9a-f]{16}-\d+\.webp$/.test(x)), total = copies.reduce((n, f) => n + statSync(join(B.out, "img", f)).size, 0);
+      check("N9 the copies come to at most 3 MiB in all, and some were made", copies.length >= 1 && total <= THREE_MIB, `${copies.length} copies, ${total} bytes (limit ${THREE_MIB})`);
+      check("N9 a picture past the limit has no copy but keeps its size (w, h, v: [])", names.every((n) => pics[n]?.w === 900 && pics[n]?.h === 600) && names.some((n) => pics[n]?.v?.length === 0 && !B.imgs().some((x) => x.startsWith(`${n.slice(0, 16)}-`))) && names.some((n) => pics[n]?.v?.length === 1), `entries ${JSON.stringify(names.map((n) => pics[n]?.v))}`);
+      check("N9 every original is still copied, and the folder is accepted", names.every((n) => B.imgs().includes(n)) && B.shape().length === 0, JSON.stringify(B.shape().slice(0, 3)));
+    }
+    console.log(`note N9 took ${secs.toFixed(1)} s`);
+  }
+
+  // 10: a source called search or index is refused
+  for (const name of ["search", "index"]) {
+    const C = world(sources0.map((s) => (s.slug === "overview" ? { ...s, slug: name } : s)));
+    C.write(readme());
+    const r = C.run();
+    check(`N10 a source called ${name} is refused: the import exits non-zero`, r.status !== 0 && r.status !== null, `status ${r.status}${r.err ? " " + r.err : ""}`);
+  }
+
+  // ---- after the review of step 2 (#201): a copy is checked by its pixels; colour that a copy would lose gets none ----
+  {
+    const { symlinkSync: link, lstatSync: lst } = await import("node:fs");
+    const withChunk = (png, type, data) => { const at = 8 + 25; return Buffer.concat([png.subarray(0, at), chunk(type, data), png.subarray(at)]); }; // after IHDR
+    const stripped = async (b) => { // a PNG without colour chunks of its own, so that only the one added counts
+      const out = [b.subarray(0, 8)]; for (let o = 8; o < b.length;) { const n = b.readUInt32BE(o), t = b.toString("latin1", o + 4, o + 8); if (!["gAMA", "sRGB", "iCCP", "cHRM"].includes(t)) out.push(b.subarray(o, o + 12 + n)); o += 12 + n; } return Buffer.concat(out);
+    };
+    const gam = (v) => { const d = Buffer.alloc(4); d.writeUInt32BE(v); return d; };
+    const base = (k) => gradient(800, 500, k).png().toBuffer();
+    const cut = await base(11), swapped = await base(12), linked = await base(13), good = await base(14);
+    // a transparent PNG with colour hidden under fully transparent pixels
+    const tw = 900, th = 500, tb = Buffer.alloc(tw * th * 4);
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const i = (y * tw + x) * 4; tb[i] = (x / 5) & 255; tb[i + 1] = (y / 3) & 255; tb[i + 2] = ((x + y) / 7) & 255; tb[i + 3] = x < 450 ? 0 : 255; }
+    const clear = await sharp(tb, { raw: { width: tw, height: th, channels: 4 } }).png().toBuffer();
+    const icc = await gradient(600, 400, 15).withIccProfile("p3").png().toBuffer();
+    const g100 = withChunk(await stripped(await base(16)), "gAMA", gam(100000));
+    const g45 = withChunk(await stripped(await base(17)), "gAMA", gam(45455));
+    check("N12 setup: the ICC picture has a profile, and the gAMA ones only a gAMA chunk", !!(await meta(icc)).icc && (await meta(g100)).format === "png" && g100.includes("gAMA") && !g100.includes("sRGB") && !g45.includes("sRGB"), `icc ${!!(await meta(icc)).icc}`);
+    const D = world();
+    const set = [["cut.png", cut, "Cut"], ["swapped.png", swapped, "Swapped"], ["linked.png", linked, "Linked"], ["good.png", good, "Good"], ["clear.png", clear, "Clear"], ["icc.png", icc, "Icc"], ["g100.png", g100, "G100"], ["g45.png", g45, "G45"]];
+    for (const [f, b] of set) D.put(`docs/img/${f}`, b);
+    D.write(readme(...set.map(([f, , alt]) => D.md(f, alt))));
+    const d1 = D.run();
+    check("N12 the import of the pictures exits 0", d1.status === 0, `status ${d1.status}; stderr: ${d1.stderr.slice(-300)}`);
+    if (d1.status === 0) {
+      const pics = D.page("readme").pictures ?? {}, nm = Object.fromEntries(set.map(([f, b]) => [f.split(".")[0], P(b, "png")]));
+      const copyOf = (k) => join(D.out, "img", `${nm[k].slice(0, 16)}-${pics[nm[k]]?.v?.[0]}.webp`);
+      /* the file's bytes, not its name: sharp caches what it read under a name, and would answer for a damaged copy with the good one */
+      const pixels = async (f) => (await sharp(readFileSync(f)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).catch(() => ({ data: Buffer.alloc(0) }))).data;
+      check("N12 each plain picture got a copy", ["cut", "swapped", "linked", "good", "clear", "g45"].every((k) => pics[nm[k]]?.v?.length === 1 && existsSync(copyOf(k))), JSON.stringify(Object.fromEntries(Object.entries(nm).map(([k, n]) => [k, pics[n]]))));
+      // a picture whose colours depend on data a copy would lose
+      check("N12 a picture with an ICC colour profile gets its size and v: [], no copy", pics[nm.icc]?.w === 600 && pics[nm.icc]?.h === 400 && pics[nm.icc]?.v?.length === 0 && !D.imgs().some((x) => x.startsWith(`${nm.icc.slice(0, 16)}-`)), JSON.stringify(pics[nm.icc]));
+      check("N12 a PNG with gAMA 100000 and no sRGB chunk gets its size and v: [], no copy", pics[nm.g100]?.w === 800 && pics[nm.g100]?.v?.length === 0 && !D.imgs().some((x) => x.startsWith(`${nm.g100.slice(0, 16)}-`)), JSON.stringify(pics[nm.g100]));
+      check("N12 a PNG with gAMA 45455 still gets its copy", pics[nm.g45]?.v?.length === 1 && existsSync(copyOf("g45")), JSON.stringify(pics[nm.g45]));
+      // damage the copies, then import again
+      const want = {}; for (const k of ["cut", "swapped", "linked", "good", "clear"]) want[k] = await pixels(copyOf(k));
+      const keep = readFileSync(copyOf("good"));
+      writeFileSync(copyOf("cut"), readFileSync(copyOf("cut")).subarray(0, 40));        // cut short
+      writeFileSync(copyOf("swapped"), keep);                                           // another valid WebP (the good picture's, same size)
+      const lf = copyOf("linked"); rmSync(lf); link(copyOf("good"), lf);                // a link to a valid WebP
+      const old = new Date("2020-01-01T00:00:00Z");
+      for (const k of ["good", "clear"]) utimesSync(copyOf(k), old, old);
+      const d2 = D.run();
+      check("N12 the next import exits 0", d2.status === 0, `status ${d2.status}; stderr: ${d2.stderr.slice(-300)}`);
+      for (const [k, what] of [["cut", "cut short"], ["swapped", "swapped for another valid WebP"], ["linked", "swapped for a symlink"]]) {
+        const f = copyOf(k), isFile = existsSync(f) && lst(f).isFile();
+        check(`N12 a copy ${what} is put right by the next import: a regular file with the right pixels`, isFile && (await pixels(f)).equals(want[k]), `regular file ${isFile}, ${isFile ? (await pixels(f)).length : 0} pixel bytes vs ${want[k].length}`);
+      }
+      check("N12 the table is the same after the repair, and the folder is accepted", JSON.stringify(D.page("readme").pictures) === JSON.stringify(pics) && D.shape().length === 0, JSON.stringify(D.shape().slice(0, 3)));
+      for (const k of ["good", "clear"]) check(`N12 a good copy (${k === "clear" ? "a transparent PNG's, colour hidden under clear pixels" : "plain"}) keeps its file untouched: its mtime is unchanged`, statSync(copyOf(k)).mtimeMs === old.getTime(), `mtime ${statSync(copyOf(k)).mtime.toISOString()}`);
+    }
+    // The slow-encode rule (a copy that cannot be made in time keeps v: [] and no warning) is not tested: it needs a real wait of the encode limit.
+  }
+  for (const t of tmpRoots) rmSync(t, { recursive: true, force: true });
+}
 
 // ---------------------------------------------------------------- a missing start heading (#78) --
 // A source's `from` names the heading its page begins at. When the source's markdown has no such heading the import
@@ -567,7 +828,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     check(`${label}: the import exits 0 and writes the page`, ok, `status ${r.status}; stderr: ${stderr.slice(0, 300)}`);
     const h = ok ? JSON.parse(readFileSync(join(out, `${slug}.json`), "utf8")).sections.map((x) => x.html).join("\n") : "";
     const imgDir = join(out, "img");
-    const files = existsSync(imgDir) ? readdirSync(imgDir) : [];
+    const files = existsSync(imgDir) ? readdirSync(imgDir).filter((f) => !COPY.test(f)) : [];
     const bytes = files.reduce((a, f) => a + statSync(join(imgDir, f)).size, 0);
     const pastWarned = (p) => stderr.split("\n").some((l) => l.includes(posix.join(rel, p)) && l.includes("past"));
     return { ok, h, files, bytes, pastWarned, gh: (p) => `https://github.com/${target.repo}/blob/main/${posix.join(rel, p)}` };
@@ -664,7 +925,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
   const O = "tomlawesome/orbit";
   const put = (dir, path, data) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), data); };
   const stub = (s2) => `# ${s2.name}\n\nAbout ${s2.name}.\n\n## Quick start\n\nText for ${s2.name}.\n\n## Details\n\nMore text.\n` + (s2.skip || []).map((h) => `\n## ${h}\n\nLeft out.\n`).join("");
-  const KINDS = new Set(["link-cleaned", "link-dropped", "block-lost-text", "block-unclosed", "picture-not-copied", "skip-unmatched", "more"]);
+  const KINDS = new Set(["link-cleaned", "link-dropped", "block-lost-text", "block-unclosed", "picture-not-copied", "picture-not-sized", "skip-unmatched", "more"]);
   const pairs = new Set(sources.map((s2) => `${s2.repo}\t${s2.path}`));
   const BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
   let k = 0;

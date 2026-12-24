@@ -19,7 +19,8 @@
  * library and fetch, raw HTTP. Every call has a time limit and every answer a size limit (LIMITS).
  *
  * Writes, under --out (default the checkout): assets/i18n/<lang>.json and tools/i18n/state/<lang>.json, and
- * assets/docs-i18n/<lang>/<slug>.json and index.json (spec 1); and the report (default translate-report.json).
+ * assets/docs-i18n/<lang>/<slug>.json, index.json and, when the English has one, search.json (spec 1; #201: a page's
+ * table of pictures is the English page's, copied as it stands); and the report (default translate-report.json).
  * A file whose content would not change (the same JSON, whatever its layout) is not rewritten.
  *
  * A key of en.json is text, or a plural entry (#179): a count's wording as {category: text}. A plural key is one item in the
@@ -198,7 +199,8 @@ export function loadEnglish(root) {
     for (const sec of pages[s.slug].sections) if (sec.html.length > MAX_HTML) throw new Exit(2, `assets/docs/${s.slug}.json: section ${sec.id} is ${sec.html.length} characters of html, more than ${MAX_HTML}`);
   }
   index = readJson(join(dir, "index.json"));
-  return { en, sources, pages, generated: index.generated };
+  /* searchFile: the sections' text is in search.json, not the index (#201); checkDocs holds the folder to one or the other */
+  return { en, sources, pages, generated: index.generated, searchFile: existsSync(join(dir, "search.json")) };
 }
 
 /* ---------------------------------------------------------------- the prompt -- */
@@ -879,7 +881,7 @@ export async function run(opts) {
         files.set(join(out, `tools/i18n/state/${p.lang}.json`), `${JSON.stringify(state, null, 2)}\n`);
       }
       if (Object.keys(p.pages).length) {
-        const entries = [];
+        const entries = [], search = [];
         for (const src of eng.sources) {
           const engPage = eng.pages[src.slug], pg = p.pages[src.slug], prev = pg.prev;
           const sections = [], keptIds = [], hashes = { ...pg.hashes }, attempts = {};
@@ -901,12 +903,14 @@ export async function run(opts) {
               put(structuredClone(s)); keptIds.push(s.id); keep(`docs/${src.slug}/${s.id}`, res ? res.kept : ["errored: no result"], n);
             }
           }
-          const { sections: _drop, ...head } = engPage;
-          const page = { ...head, sections, source: { generated: eng.generated, kept: keptIds, ...(Object.keys(attempts).length ? { attempts } : {}) } };
+          const { sections: _drop, pictures, ...head } = engPage;
+          const page = { ...head, sections, ...(pictures ? { pictures } : {}), source: { generated: eng.generated, kept: keptIds, ...(Object.keys(attempts).length ? { attempts } : {}) } };
           files.set(join(out, `assets/docs-i18n/${p.lang}/${src.slug}.json`), JSON.stringify(page));
-          entries.push({ ...head, sections: sections.map(({ html, ...rest }) => rest), source: page.source });
+          entries.push({ ...head, sections: sections.map(({ html, ...rest }) => { if (eng.searchFile) delete rest.text; return rest; }), source: page.source });
+          search.push({ slug: src.slug, sections: sections.map(({ id, text }) => ({ id, text })) });
         }
         files.set(join(out, `assets/docs-i18n/${p.lang}/index.json`), JSON.stringify({ generated: eng.generated, sources: entries }));
+        if (eng.searchFile) files.set(join(out, `assets/docs-i18n/${p.lang}/search.json`), JSON.stringify({ sources: search }));
       }
       summary.push(`${p.lang}: ${R.translated} translated, ${R.unchanged} unchanged, ${R.kept} kept in English`);
       for (const e of R.keptItems) {
@@ -930,7 +934,7 @@ export async function run(opts) {
     for (const p of plans) {
       const d = join(out, `assets/docs-i18n/${p.lang}`);
       if (!Object.keys(p.pages).length || !existsSync(d)) continue;
-      const want = new Set([...eng.sources.map((s) => `${s.slug}.json`), "index.json"]);
+      const want = new Set([...eng.sources.map((s) => `${s.slug}.json`), "index.json", ...(eng.searchFile ? ["search.json"] : [])]);
       for (const f of readdirSync(d)) if (f.endsWith(".json") && !want.has(f)) { rmSync(join(d, f)); written++; }
     }
     const rep = { model: MODEL, estimate: est, usage, dollars: Math.round(dollars * 100) / 100, batches, summary: summary.join("\n"), languages: reportLangs, kept: keptAll };

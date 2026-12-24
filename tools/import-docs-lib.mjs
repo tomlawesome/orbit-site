@@ -78,6 +78,17 @@ export function pictureType(bytes) {
   if (at(0, "RIFF") && at(8, "WEBP")) return "webp";
   return null;
 }
+/* the chunks of a PNG before its pixels, type -> data (a type's first), read by their lengths; a broken length ends it */
+export function pngChunks(bytes) {
+  const out = new Map();
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 8 + bytes.readUInt32BE(at), type = bytes.toString("latin1", at + 4, at + 8);
+    if (type === "IDAT" || end + 4 > bytes.length) break;
+    if (!out.has(type)) out.set(type, bytes.subarray(at + 8, end));
+    at = end + 4;
+  }
+  return out;
+}
 /* the name the site keeps a picture under: its content hash, so the same bytes are one file and a changed
    picture is a new name (build-time asset localisation, as Hugo's resources.GetRemote does) */
 export function pictureName(bytes) {
