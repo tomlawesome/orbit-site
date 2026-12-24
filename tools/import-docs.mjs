@@ -18,7 +18,8 @@
  *
  * Each page has a table of its PNG, JPEG and WebP pictures, `pictures`: their
  * size and the width of a smaller copy, img/<16 hex>-<width>.webp, lossless and
- * at most 1440 wide, made only when it is smaller than the original (#201;
+ * at most 1440 wide, made only when it is smaller than the original and loses no
+ * colour or movement, and made again when its pixels are not the original's (#201;
  * tools/ci/docs-shape.mjs has the format). It is kept out of the sections' html,
  * whose hash decides what is translated again.
  *
@@ -40,7 +41,7 @@ import { fileURLToPath } from "node:url";
 import { sanitiseHtml } from "./sanitise-html.mjs";
 import { offMarkup } from "./ci/docs-markup.mjs";
 import { MAX_COPY_BYTES_TOTAL } from "./ci/docs-shape.mjs";
-import { plain, cleanAddress, schemeOf, resolveLink, droppedBlockWarning, logSafe, slugger, rawHeading, pictureFile, pictureName, pictureType, picturesUsed, MAX_PICTURE_BYTES_TOTAL } from "./import-docs-lib.mjs";
+import { plain, cleanAddress, schemeOf, resolveLink, droppedBlockWarning, logSafe, slugger, rawHeading, pictureFile, pictureName, pictureType, pngChunks, picturesUsed, MAX_PICTURE_BYTES_TOTAL } from "./import-docs-lib.mjs";
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : null; };
 const OUT = arg("--out") ?? join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "docs");
@@ -51,7 +52,7 @@ const MAX_WARNING_LINES = 200, MAX_WARNING_BYTES = 65536, MAX_WARNING_MESSAGE = 
    may try to fetch, missing ones included (audit 5, S4); all pictures together are MAX_PICTURE_BYTES_TOTAL (S2) */
 const MAX_PICTURE = 1048576, MAX_PICTURES = 16, MAX_PICTURE_TRIES = 32;
 /* a picture's table entry and smaller copy: the widest copy and the longest side docs-shape.mjs allows, the tallest WebP
-   there can be, and the most pixels and seconds spent on one picture, whose bytes are another repository's */
+   there can be, and the most pixels and seconds spent on one reading or encoding, whose bytes are another repository's */
 const COPY_WIDTH = 1440, MAX_SIDE = 20000, MAX_WEBP_SIDE = 16383, MAX_PIXELS = 50_000_000, MAX_SECONDS = 120;
 
 /* the sources: a slug for the route, the constellation's name and colour,
@@ -218,28 +219,54 @@ function render(md, src, bySourcePath, pics) {
   return { title, sections };
 }
 
-/* a picture's entry in its page's table, { w, h, v }, with its copy put in `copies` (name -> bytes, null for one already
-   there, which is not encoded again), or why it has none. Lossless: a lossy copy banded the dark skies (owner, 2026-12-24) */
+/* a picture's pixels as a browser would show them: turned, 8-bit sRGB with alpha, black where nothing shows (a lossless
+   WebP drops an opaque alpha and may change a colour under full transparency); `shape` may resize it first */
+async function pixels(bytes, limit, shape = (p) => p) {
+  const { data, info } = await shape(sharp(bytes, { limitInputPixels: limit, ignoreIcc: true }).autoOrient())
+    .toColourspace("srgb").ensureAlpha().raw({ depth: "uchar" }).timeout({ seconds: MAX_SECONDS }).toBuffer({ resolveWithObject: true });
+  for (let i = 3; i < data.length; i += 4) if (!data[i]) data[i - 3] = data[i - 2] = data[i - 1] = 0;
+  return { data, width: info.width, height: info.height };
+}
+/* the bytes of the copy already there, if it is a still, plain WebP file under `max` bytes with exactly these pixels, else
+   null; no more pixels than these are ever decoded */
+async function goodCopy(file, want, max) {
+  try {
+    const st = await lstat(file);
+    if (!st.isFile() || st.size >= max) return null;
+    const had = await readFile(file), limit = want.width * want.height;
+    if (pictureType(had) !== "webp") return null;
+    const meta = await sharp(had, { limitInputPixels: limit }).metadata();
+    if (meta.pages > 1 || meta.hasProfile || meta.exif || meta.width !== want.width || meta.height !== want.height) return null;
+    return (await pixels(had, limit)).data.equals(want.data) ? had : null;
+  } catch { return null; }
+}
+/* a picture's entry in its page's table, { w, h, v }, with its copy put in `copies` (name -> bytes, null for a good one
+   already there, which is not encoded again), or why it has none: it cannot be read. One that can be read but whose copy
+   cannot be made, or not in time, has v empty. Lossless: a lossy copy banded the dark skies (owner, 2026-12-24) */
 const copies = new Map();
 let copied = 0; /* the bytes of every copy, all pages together */
 async function sizeOf(name, bytes) {
+  let meta, want;
   try {
-    const read = () => sharp(bytes, { limitInputPixels: MAX_PIXELS });
-    const meta = await read().metadata(), { width: w, height: h } = meta.autoOrient;
+    meta = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).metadata();
+    const { width: w, height: h } = meta.autoOrient;
     if (w * h > MAX_PIXELS) return { why: `has more than ${MAX_PIXELS} pixels` };
     if (Math.max(w, h) > MAX_SIDE) return { why: `has a side of more than ${MAX_SIDE} pixels` };
-    const width = Math.min(w, COPY_WIDTH), copy = `${name.slice(0, 16)}-${width}.webp`;
-    /* a copy would be a moving picture's first frame alone (an animated PNG says so before its pixels, where sharp does not look) */
-    if (meta.pages > 1 || (meta.format === "png" && bytes.subarray(0, bytes.indexOf("IDAT")).includes("acTL"))) return { entry: { w, h, v: [] } };
-    if (Math.round(h * width / w) > MAX_WEBP_SIDE) return { entry: { w, h, v: [] } };
-    const had = await lstat(join(IMG, copy)).then((st) => st.isFile() && st.size < bytes.length && readFile(join(IMG, copy)), () => null);
-    const kept = had && pictureType(had) === "webp";
-    const made = kept ? had : await read().autoOrient().resize({ width, withoutEnlargement: true }).webp({ lossless: true, effort: 6 }).timeout({ seconds: MAX_SECONDS }).toBuffer();
-    if (made.length >= bytes.length || copied + made.length > MAX_COPY_BYTES_TOTAL) return { entry: { w, h, v: [] } };
-    copied += made.length;
-    copies.set(copy, kept ? null : made);
-    return { entry: { w, h, v: [width] } };
+    want = await pixels(bytes, MAX_PIXELS, (p) => p.resize({ width: Math.min(w, COPY_WIDTH) }));
   } catch (e) { return { why: `cannot be read (${String(e?.message).split("\n")[0].slice(0, 80)})` }; }
+  const { width: w, height: h } = meta.autoOrient, none = { entry: { w, h, v: [] } };
+  /* a copy would be a moving picture's first frame alone, and would lose the data these colours depend on */
+  const png = meta.format === "png" ? pngChunks(bytes) : new Map(), gamma = png.get("gAMA");
+  if (meta.pages > 1 || png.has("acTL")) return none;
+  if (meta.hasProfile || png.has("iCCP") || (gamma && !png.has("sRGB") && !(gamma.length === 4 && gamma.readUInt32BE() === 45455))) return none;
+  if (want.height > MAX_WEBP_SIDE) return none;
+  const copy = `${name.slice(0, 16)}-${want.width}.webp`, had = await goodCopy(join(IMG, copy), want, bytes.length);
+  const made = had ?? await sharp(want.data, { raw: { width: want.width, height: want.height, channels: 4 } })
+    .webp({ lossless: true, effort: 6 }).timeout({ seconds: MAX_SECONDS }).toBuffer().catch(() => null);
+  if (!made || made.length >= bytes.length || copied + made.length > MAX_COPY_BYTES_TOTAL) return none;
+  copied += made.length;
+  copies.set(copy, had ? null : made);
+  return { entry: { w, h, v: [want.width] } };
 }
 /* a file written only when its bytes change; true if they did */
 async function put(file, body) {
