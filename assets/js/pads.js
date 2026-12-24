@@ -596,10 +596,25 @@ export function createInfo(pad, world = null) {
     .map(([name, period, days, c, deg]) => {
       const g = el("g", {}, bodiesG);
       const halo = el("circle", { r: 11, fill: c, opacity: 0.18 }, g), dot = el("circle", { r: 4.6, fill: c }, g);
-      const text = el("text", {}, g); text.textContent = name;
-      return { name, period, days, c, a: (deg * Math.PI) / 180, rr: R(days), g, halo, dot, text, flash: 0 };
+      const text = el("text", { direction: "ltr" }, g); text.textContent = name;   /* ltr, so "start" and "end" are left and right in Arabic too */
+      return { name, period, days, c, a: (deg * Math.PI) / 180, rr: R(days), g, halo, dot, text, flash: 0, pref: 1, side: 1, w: 0 };
     });
   let day0 = new Date(2026, 9, 2).getTime(), elapsed = 0, last = 0, raf = 0;
+  /* where the window's edges are in the ring's own units, and how wide each label is (the wider of its two forms,
+     so a flash does not move it): measured once, and again after a resize or when the font arrives, never per frame */
+  let lo = -Infinity, hi = Infinity, stale = true;
+  const measure = () => {
+    const m = svg.getScreenCTM();
+    if (!m || !m.a) return;
+    const room = 4 / m.a;
+    lo = -m.e / m.a + room; hi = (document.documentElement.clientWidth - m.e) / m.a - room;
+    for (const b of ITEMS) {
+      b.text.textContent = `✓ ${b.name}`; const w = b.text.getComputedTextLength(); b.text.textContent = b.name; b.w = Math.max(w, b.text.getComputedTextLength());
+    }
+    stale = !ITEMS.every((b) => b.w > 0);
+  };
+  addEventListener("resize", () => { stale = true; });
+  document.fonts?.ready.then(() => { stale = true; });
   function orbit(now) {
     raf = requestAnimationFrame(orbit);
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
@@ -615,9 +630,16 @@ export function createInfo(pad, world = null) {
   }
   /* the items and the date, set where they are now: each frame, and once for a still page */
   function place() {
+    if (stale) measure();
     today.textContent = new Date(day0 + elapsed * 864e5).toLocaleDateString(LOCALE ?? "en-GB", { day: "numeric", month: "short", year: "numeric" });
     for (const b of ITEMS) {
-      const x = 200 + Math.cos(b.a) * b.rr, y = 200 + Math.sin(b.a) * b.rr, out = x > 200 ? 1 : -1;
+      const x = 200 + Math.cos(b.a) * b.rr, y = 200 + Math.sin(b.a) * b.rr;
+      /* the label goes outward from the centre; with no room there, on the item's other side. The outward side is kept
+         near the middle, and taken back only with 12 units to spare, so a label does not flicker between sides */
+      if (Math.abs(x - 200) > 6) b.pref = x > 200 ? 1 : -1;
+      const fits = (d, slack) => (d > 0 ? x + 12 + b.w + slack <= hi : x - 12 - b.w - slack >= lo);
+      b.side = fits(b.pref, b.side === b.pref ? 0 : 12) ? b.pref : -b.pref;
+      const out = b.side;
       b.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
       const near = 1 - Math.min(1, b.days / 60), col = b.flash > 0 ? "#4ade80" : b.c;
       b.dot.setAttribute("fill", col); b.halo.setAttribute("fill", col);

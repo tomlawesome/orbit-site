@@ -638,12 +638,6 @@ body.withdrawing .pad .doorfoot{animation:chromeout .45s ease both}
 .pad .scroll{position:absolute;inset:0;z-index:3;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
 .pad .topfade{position:absolute;top:0;left:0;right:0;height:92px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,var(--bg) 34%,transparent)}
 .pad .back,.pad .mark-row.home{z-index:5}
-/* the corner links stay over the text: a taller fade, solid for most of it, under 1200px where the links sit on the page */
-@media (max-width:1199.98px){
-  .pad .topfade{height:112px;background:linear-gradient(to bottom,var(--bg) 70%,transparent)}
-  .pad.docs .reader{padding-top:108px}
-  .pad.docs .index{padding-top:112px}
-}
 .pad.docs .index{width:min(760px,calc(100% - 40px));margin:0 auto;padding:96px 0 40px}
 .pad.docs .index>.corner{display:block;margin-bottom:12px}
 .pad.docs h1{font:600 clamp(26px,4.2vw,38px)/1.1 var(--display);letter-spacing:-.01em;color:var(--ink);max-width:16ch;text-wrap:balance;margin:0 0 26px}
@@ -988,6 +982,11 @@ body.dispersing .pad.info .sun{animation:disperse .8s cubic-bezier(.5,0,.9,.45) 
 .pad.docs .stamp{margin:8px 0 22px;text-align:center;font:12px var(--mono);letter-spacing:.08em;color:var(--ink-faint)}
 .pad.docs .stamp,.pad.docs .keys::before,.pad.docs .results h4,.pad.docs .hint{color:var(--ink-mid);text-shadow:0 0 2px var(--bg),0 0 5px var(--bg),0 0 11px var(--bg)}
 .pad.docs .reader{--c:var(--accent);width:min(1060px,calc(100% - 40px));margin:0 auto;padding:88px 0 60px}
+/* the corner links stay over the text: a taller fade, solid for most of it, and the text at rest starts below it (after the base and 700px rules it must beat) */
+@media (max-width:1099.98px){
+  .pad .topfade{height:112px;background:linear-gradient(to bottom,var(--bg) 70%,transparent)}
+  .pad.docs .reader,.pad.docs .index{padding-top:112px}
+}
 .pad.docs .reader.in{animation:chromein .5s ease both}
 .pad.docs .readhead .from{display:block;margin-bottom:14px;color:var(--c);text-shadow:none}
 .pad.docs .readhead .todocs{background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--ink-quiet);cursor:pointer}
