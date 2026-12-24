@@ -1,6 +1,5 @@
 # The Mermaid bundle once vendored here (the single file assets/vendor/mermaid-12.2.0.min.js) is minified: gitleaks flags one
-# line of it in history as a generic-api-key, which is not a secret. The entry stays for as long as that commit is in the
-# history the scan reads; the split build now vendored (assets/vendor/mermaid-<version>/) has no finding. The lint (section
-# loads) accepts an entry only for the pinned version's folder or its old single file, so a bump that leaves one for another
-# version behind fails.
+# line of it in history as a generic-api-key, which is not a secret. The entry stays, whatever version is pinned, as that
+# commit is in the history the scan reads; the split build now vendored (assets/vendor/mermaid-<version>/) has no finding.
+# The lint (section loads) accepts this one line and entries for the pinned version's folder, and no others for Mermaid.
 assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636

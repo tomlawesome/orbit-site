@@ -497,19 +497,22 @@ else {
   if (!/^assets\/vendor\/mermaid-[0-9.]+\/$/.test(dir)) bad(`assets/js/pads.js: MERMAID's dir ${dir} is not assets/vendor/mermaid-<version>/`);
   // the split build is held to one digest (import() has no integrity attribute, and the files are collapsed in review): the
   // sha384 of the sorted "sha256 path" lines of every file under the directory, so an altered, added or missing file fails
+  // (a link is refused below, whatever it points to: it could read right here and not be there once published)
   const lines = inDir.map((f) => `${require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex")} ${f.slice(dir.length)}`).sort();
   const want = `sha384-${require("crypto").createHash("sha384").update(lines.map((l) => l + "\n").join("")).digest("base64")}`;
   if (!inDir.includes(dir + pin[2])) bad(`assets/js/pads.js: MERMAID's entry ${dir}${pin[2]} is not in the repository; add the release's files (the commands are beside MERMAID)`);
   else if (!inDir.some((f) => f.startsWith(dir + "chunks/"))) bad(`${dir}: no chunks; the split build's dist/chunks/mermaid.esm.min/*.mjs belong beside the entry`);
   if (!pin[3].startsWith("sha384-")) bad(`assets/js/pads.js: MERMAID's digest is not a sha384- digest; if the files under ${dir} are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
   else if (pin[3] !== want) bad(`assets/js/pads.js: MERMAID's digest does not match the files under ${dir} (they come to ${want}); a vendored file is altered, added or missing; if they are the release's own (the commands are beside MERMAID), set digest: "${want}"`);
+  for (const f of vendored) if (!fs.lstatSync(f).isFile()) bad(`${f}: not a plain file; the vendored build is the release's own files, never links`);
   // nothing else of Mermaid's in assets/vendor/: only the pinned folder and the licence beside it
   for (const f of vendored) if (!f.startsWith(dir) && f !== "assets/vendor/mermaid-LICENSE.txt") bad(`${f}: not the Mermaid build assets/js/pads.js pins (${dir}); remove it`);
-  // .gitleaksignore names a vendored file by path and finding line, so a version bump must change it too (#102); the pinned
-  // version's old single file stays named there, as its commit is still in the history the scan reads
+  // .gitleaksignore names a vendored file by path and finding line, so a version bump must change it too (#102). The one
+  // entry for the old single file stays whatever is pinned: its commit is in the history the scan reads, for good
+  const OLD = "assets/vendor/mermaid-12.2.0.min.js:generic-api-key:636";
   for (const l of fs.existsSync(".gitleaksignore") ? fs.readFileSync(".gitleaksignore", "utf8").split("\n") : []) {
     const m = /^(assets\/vendor\/mermaid-[^:]*):/.exec(l);
-    if (m && !m[1].startsWith(dir) && m[1] !== dir.slice(0, -1) + ".min.js") bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${dir}; move the entry to a pinned file (its finding line may change: run gitleaks on it)`);
+    if (m && !m[1].startsWith(dir) && l !== OLD) bad(`.gitleaksignore: names ${m[1]}, but assets/js/pads.js pins ${dir}; move the entry to a pinned file (its finding line may change: run gitleaks on it)`);
   }
 }
 LOADS_EOF
