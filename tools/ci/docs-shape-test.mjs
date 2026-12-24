@@ -23,8 +23,9 @@ const check = (name, ok, detail) => { console.log(`${ok ? "ok  " : "FAIL"} ${nam
 const sources = JSON.parse(readFileSync("tools/docs-sources.json", "utf8"));
 const tmp = mkdtempSync(join(tmpdir(), "docs-shape-"));
 let n = 0;
-/* a copy of the committed folder, always in the old layout (every index section has its text, no search.json): the
-   committed folder may be either, and the cases below build the new one from this with newLayout(d) */
+/* a copy of the committed folder, always in the old layout (every index section has its text, no search.json, no table of
+   pictures on a page, no smaller copies in img/): the committed folder may be either, and the cases below build the new
+   one from this */
 const fresh = () => {
   const d = join(tmp, String(n++));
   cpSync("assets/docs", d, { recursive: true });
@@ -36,6 +37,8 @@ const fresh = () => {
     writeFileSync(join(d, "index.json"), JSON.stringify(idx));
     unlinkSync(s);
   }
+  for (const f of readdirSync(d)) if (f.endsWith(".json") && f !== "index.json") edit(d, f, (j) => { delete j.pictures; });
+  if (existsSync(join(d, "img"))) for (const f of readdirSync(join(d, "img"))) if (/-\d+\.webp$/.test(f)) unlinkSync(join(d, "img", f));
   return d;
 };
 const edit = (d, file, fn) => { const f = join(d, file), j = JSON.parse(readFileSync(f, "utf8")); fn(j); writeFileSync(f, JSON.stringify(j)); };
