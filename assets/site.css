@@ -726,7 +726,8 @@ body.departing #infopad.formed{z-index:37}
 .pad.info h2{font:600 clamp(30px,4.2vw,54px)/1.02 var(--display);letter-spacing:-.025em;color:var(--ink);margin:0 0 22px;text-wrap:balance}
 .pad.info h2.huge{font-size:clamp(34px,5.6vw,72px)}
 .pad.info h3{font:600 16px var(--display);color:var(--ink);margin:16px 0 8px}
-.pad.info p{font:16px/1.7 var(--ui);color:var(--ink-mid);margin:0 0 14px;max-width:52ch;text-wrap:pretty}
+/* not the translation notice, a paragraph too; :where keeps the rule as weak as it was, so p.big still wins */
+.pad.info p:where(:not(.ai-notice)){font:16px/1.7 var(--ui);color:var(--ink-mid);margin:0 0 14px;max-width:52ch;text-wrap:pretty}
 .pad.info p.big{font:500 clamp(19px,2vw,24px)/1.4 var(--display);color:var(--ink);max-width:30ch;letter-spacing:-.01em;margin:0 0 18px}
 .pad.info .centre{text-align:center;margin-left:auto;margin-right:auto}
 .pad.info .stage{margin:0;position:relative;display:grid;place-items:center}

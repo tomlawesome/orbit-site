@@ -613,8 +613,10 @@ export function createInfo(pad, world = null) {
     }
     stale = !ITEMS.every((b) => b.w > 0);
   };
-  addEventListener("resize", () => { stale = true; });
-  document.fonts?.ready.then(() => { stale = true; });
+  /* a still page has no next frame to set the labels again, so it does it here; while hidden, start() will */
+  const remeasure = () => { stale = true; if (reduced && !pad.hidden) place(); };
+  addEventListener("resize", remeasure);
+  document.fonts?.ready.then(remeasure);
   function orbit(now) {
     raf = requestAnimationFrame(orbit);
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
