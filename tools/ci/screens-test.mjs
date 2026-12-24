@@ -21,6 +21,9 @@
  *   S23     Arabic docs reader at 1440: the "on this page" chart is inside the window; S24 the same at 1100.
  *   S25     Arabic door: the brand name's font family starts with Space Grotesk.
  *   S26-S29 docs chart labels: at 390 no two group labels overlap; at 1100, 1200 and 1300 none overlaps the results.
+ *   S30-S31 390x844: every year-ring label is inside the window all round the orbit, in normal and reduced motion.
+ *   S32-S33 nothing scrolled, at 390 and 820: the docs index heading, the reader's first line and the information
+ *           page's first line start below the fade. S34: the fade is 92 px at 1100 and wider, taller at 1099.
  *
  *   PLAYWRIGHT_ROOT=<playwright package dir> HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 \
  *     xvfb-run -a -s "-screen 0 1280x800x24" node tools/ci/screens-test.mjs
@@ -438,6 +441,75 @@ for (const [id, width] of [["S27", 1100], ["S28", 1200], ["S29", 1300]]) {
     });
   });
 }
+
+/* ── S30 to S33: the year ring's labels on a phone ─────────────────────────────────────────────────── */
+/* Motion is sampled on the page's own clock, not the wall's: the browser's clock is replaced (page.clock) and run on
+   in 1 s steps, so a full turn of the ring (about 90 s of the page's time, the dates run a month a second) takes as
+   long as the machine needs to draw it, not 90 s. What could slip through: a label out of the window for less than
+   1 s of page time, between two samples. */
+const ringLabels = (page) => page.evaluate(() => ({
+  date: document.querySelector("#infopad .yearring .date")?.textContent ?? "",
+  labels: [...document.querySelectorAll("#infopad .yearring .bodies g text")].map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent, left: r.left, right: r.right, width: r.width }; }),
+  w: innerWidth,
+}));
+const ringCase = (id, reducedMotion) => runCase(id, `390x844, ${reducedMotion === "reduce" ? "reduced motion" : "normal motion"}: every year-ring label is inside the window all round the orbit`, async (want) => {
+  await withPage(PHONE, async (page) => {
+    await visit(page, "?preview#info", "#infopad .yearring .bodies g");
+    await page.locator("#infopad:not([hidden])").waitFor({ state: "attached", timeout: LONG });
+    await page.evaluate(() => document.querySelector("#infopad .yearring").scrollIntoView({ block: "center" }));
+    const first = await until(() => ringLabels(page), (r) => r.labels.length === 7 && r.labels.every((l) => l.width > 0), 30000, 100);
+    want(first.labels.length === 7, `control: the ring should have seven labels, it has ${first.labels.length}`);
+    const out = new Map(); const dates = new Set();
+    const judge = (r) => { dates.add(r.date); for (const l of r.labels) if (l.left < 0 || l.right > r.w) out.set(l.t.replace(/^✓ /, ""), `${Math.round(l.left)} to ${Math.round(l.right)}`); };
+    judge(first);
+    if (reducedMotion !== "reduce") {
+      await page.clock.install();
+      for (let i = 0; i < 100; i++) { await page.clock.runFor(1000); judge(await ringLabels(page)); }
+      want(dates.size >= 60, `control: the ring should have turned (its date changed ${dates.size} times in 100 s of the page's time)`);
+    }
+    want(out.size === 0, `every label should be inside 0 to ${first.w}, but these were not: ${[...out].map(([k, v]) => `${k} (${v})`).join("; ")}`);
+  }, { reducedMotion });
+});
+await ringCase("S30", "no-preference");
+await ringCase("S31", "reduce");
+
+/* ── S32 to S34: what is at rest sits below the fade; the fade's height by width ───────────────────── */
+const restBelowFade = (id, width) => runCase(id, `${width} wide, nothing scrolled: the docs index heading, the reader's first line and the information page's first line start below the fade`, async (want) => {
+  const size = { width, height: 900 };
+  await withPage(size, async (page) => {
+    await docsIndex(page);
+    const r = await page.evaluate(() => ({ fade: document.querySelector("#docspad .topfade").getBoundingClientRect().bottom, top: document.querySelector("#docspad .index h1").getBoundingClientRect().top }));
+    want(r.top >= r.fade, `the docs index heading should start below the fade (bottom ${Math.round(r.fade)}), but starts at ${Math.round(r.top)}`);
+  });
+  await withPage(size, async (page) => {
+    await visit(page, "?preview#docs/overview", "#docspad .reader:not([hidden]) .body > *");
+    const r = await page.evaluate(() => ({ st: document.querySelector("#docspad .scroll").scrollTop, fade: document.querySelector("#docspad .topfade").getBoundingClientRect().bottom, top: document.querySelector("#docspad .reader .readhead .corner.from").getBoundingClientRect().top }));
+    want(r.st === 0, `control: the reader should be unscrolled, scrollTop is ${r.st}`);
+    want(r.top >= r.fade, `the reader's first line should start below the fade (bottom ${Math.round(r.fade)}), but starts at ${Math.round(r.top)}`);
+  });
+  await withPage(size, async (page) => {
+    await visit(page, "?preview#info", "#infopad .about .hero h1");
+    await page.locator("#infopad:not([hidden])").waitFor({ state: "attached", timeout: LONG });
+    const r = await page.evaluate(() => ({ st: document.querySelector("#infopad .scroll").scrollTop, fade: document.querySelector("#infopad .topfade").getBoundingClientRect().bottom, top: document.querySelector("#infopad .about .hero h1").getBoundingClientRect().top }));
+    want(r.st === 0, `control: the information page should be unscrolled, scrollTop is ${r.st}`);
+    want(r.top >= r.fade, `the information page's first line (its title) should start below the fade (bottom ${Math.round(r.fade)}), but starts at ${Math.round(r.top)}`);
+  });
+});
+await restBelowFade("S32", 390);
+await restBelowFade("S33", 820);
+
+/* the original fade is 92 px tall; under 1100 px it is taller (the star chart is not dimmed at 1100 and wider) */
+await runCase("S34", "the fade is 92 px tall at 1100 and wider and taller under 1100 (1099 and 1100)", async (want) => {
+  const heights = {};
+  for (const width of [1099, 1100, 1440]) {
+    await withPage({ width, height: 900 }, async (page) => {
+      await docsIndex(page);
+      heights[width] = await page.evaluate(() => document.querySelector("#docspad .topfade").getBoundingClientRect().height);
+    });
+  }
+  want(Math.abs(heights[1100] - 92) < 1 && Math.abs(heights[1440] - 92) < 1, `the fade should be its original 92 px at 1100 and 1440, but is ${heights[1100]} and ${heights[1440]}`);
+  want(heights[1099] > 92 + 1, `the fade should be taller than 92 px at 1099, but is ${heights[1099]}`);
+});
 
 /* ── done ───────────────────────────────────────────────────────────────────────────────────────────── */
 await browser?.close().catch(() => {});
