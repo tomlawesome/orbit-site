@@ -80,6 +80,14 @@ export const ENGLISH_SECTIONS = {
 const section = (s) => ({ id: s.id, title: s.title, html: s.html, summary: summaryOf(s.html), text: textOf(s.html), subs: s.subs });
 const page = (src, sections) => ({ slug: src.slug, name: src.name, c: src.c, title: src.title || src.name, repo: src.repo, path: src.path, sections });
 export const noHtml = (p) => ({ ...p, sections: p.sections.map(({ html, ...rest }) => rest) });
+/* an index entry in the layout of #201: no html, no text, no pictures (the text is in search.json) */
+export const noText = (p) => { const { pictures, ...head } = p; return { ...head, sections: p.sections.map(({ html, text, ...rest }) => rest) }; };
+/* search.json, as #201 says: the same sources and section ids as the index, each section's id and text */
+export const searchOf = (pages) => ({ sources: pages.map((p) => ({ slug: p.slug, sections: p.sections.map((x) => ({ id: x.id, text: x.text })) })) });
+/* the English readme's picture table, once English is in the new layout: its one picture has a (made-up, 26 byte) WebP copy */
+export const PICTURES = { [PNG_NAME]: { w: 1, h: 1, v: [1] } };
+export const COPY_NAME = `${PNG_NAME.slice(0, 16)}-1.webp`;
+const COPY_BYTES = (() => { const tail = Buffer.concat([Buffer.from("WEBPVP8L", "latin1"), Buffer.from([5, 0, 0, 0, 0x2f, 0, 0, 0, 7, 0])]); const n = Buffer.alloc(4); n.writeUInt32LE(tail.length); return Buffer.concat([Buffer.from("RIFF", "latin1"), n, tail]); })();
 
 export function englishCatalogue(n = 130) {
   const en = {};
@@ -115,7 +123,7 @@ export function mkFixture({ keys = 130 } = {}) {
   cpSync(join(REPO, "assets/js"), join(dir, "assets/js"), { recursive: true });
   const fx = {
     tmp, dir, report: join(tmp, "report.json"), sources: structuredClone(SOURCES), glossary: structuredClone(GLOSSARY), languages: structuredClone(LANGUAGES),
-    en: englishCatalogue(keys), generated: "2026-03-01T04:00:00.000Z",
+    en: englishCatalogue(keys), generated: "2026-03-01T04:00:00.000Z", layout: "old",
     pages: Object.fromEntries(SOURCES.map((s) => [s.slug, page(s, ENGLISH_SECTIONS[s.slug].map(section))])),
     cleanup: () => rmSync(tmp, { recursive: true, force: true }),
     at: (p) => join(dir, p),
@@ -130,8 +138,15 @@ export function mkFixture({ keys = 130 } = {}) {
       mkdirSync(join(dir, "assets/docs/img"), { recursive: true });
       writeFileSync(join(dir, "assets/docs/img", PNG_NAME), PNG);
       for (const p of Object.values(fx.pages)) put(dir, `assets/docs/${p.slug}.json`, p);
-      put(dir, "assets/docs/index.json", { generated: fx.generated, sources: fx.sources.map((s) => noHtml(fx.pages[s.slug])) });
+      /* the new layout (#201): the index without text or pictures, and search.json beside it; the old one has neither file */
+      const nl = fx.layout === "new";
+      put(dir, "assets/docs/index.json", { generated: fx.generated, sources: fx.sources.map((s) => (nl ? noText : noHtml)(fx.pages[s.slug])) });
+      if (nl) { put(dir, "assets/docs/search.json", searchOf(fx.sources.map((s) => fx.pages[s.slug]))); writeFileSync(join(dir, "assets/docs/img", COPY_NAME), COPY_BYTES); }
+      else { rmSync(join(dir, "assets/docs/search.json"), { force: true }); rmSync(join(dir, "assets/docs/img", COPY_NAME), { force: true }); }
     },
+    /* English changed over to the new layout (#201) with the same sections: the readme's picture table, search.json, a new stamp
+       (a changed layout is a new generated stamp: the shape check refuses a translation made from a stamp that was not bumped) */
+    newLayout({ generated = "2026-03-02T04:00:00.000Z" } = {}) { fx.layout = "new"; fx.generated = generated; fx.pages.readme.pictures = structuredClone(PICTURES); fx.write(); },
     /* edit English: patch a section (html and subs recompute the derived fields), add or remove one, or a key */
     setSection(slug, id, patch) { const s = fx.pages[slug].sections.find((x) => x.id === id); Object.assign(s, patch); s.summary = summaryOf(s.html); s.text = textOf(s.html); fx.write(); },
     addSection(slug, s) { fx.pages[slug].sections.push(section(s)); fx.write(); },
