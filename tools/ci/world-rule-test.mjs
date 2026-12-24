@@ -18,12 +18,16 @@
  *              canvas gets its webgl2 context, nothing handed over); with draw=page the "compile" chore is queued
  *              as it is on the page path today (control)
  *   forced     draw=worker beats the rule (parallel, userAgentData and gpu force all against it): a worker
+ *   same words the install's reason is the flight's, word for word, in the same circumstances (the flight's own line taken from
+ *              the same run): save-data with the gate refused, with the gate accepted and compiling in parallel, with
+ *              userAgentData (save-data wins in each: under save-data the GPU is not asked); and, unchanged, the gate
+ *              refused without save-data gives the gate's reason
  *   door       doorPlanets() returns null with a remote world, and makes nothing (no canvas, no observer, no
  *              html[data-worldplanets]); control: on the page path, on a bed where the live door is on, it goes ahead
  *
  * One fresh Node process a case, on the virtual clock.
  */
-import { bootInstallPage, settled, fakeWorldWorkers, installWorldWorker, installObservers, INDEX, childMain, runCase, chk, check, finish } from "./door-stub.mjs";
+import { bootInstallPage, drawnLines, settled, fakeWorldWorkers, installWorldWorker, installObservers, INDEX, childMain, runCase, chk, check, finish } from "./door-stub.mjs";
 
 const INSTALL = "../../assets/js/install.js", CHORES = "../../assets/door/chores.js";
 
@@ -52,7 +56,21 @@ async function scenario(o) {
   };
 }
 
+/* the install and the flight in one run: each says why it is drawn on the page, the flight's line the expectation */
+async function parity(o) {
+  const b = await boot(o);
+  b.journey.warm({ prove: false }).catch(() => {});
+  b.ring.prepare().catch(() => {});
+  await b.clock.advance(1500);
+  return { lines: installLines(b), flight: drawnLines(b.page) };
+}
+const REFUSED = "llvmpipe (LLVM 19.1.7, 256 bits)";
+
 const CASES = {
+  sdRefused: () => parity({ saveData: true, renderer: REFUSED }),
+  sdParallel: () => parity({ saveData: true, parallel: true }),
+  sdUa: () => parity({ saveData: true, userAgentData: true }),
+  refused: () => parity({ renderer: REFUSED }),
   worker: () => scenario({}),
   drawPage: () => scenario({ draw: "page" }),
   parallel: () => scenario({ parallel: true }),
@@ -131,6 +149,14 @@ for (const [name, what] of [["drawPage", "draw is \"page\""], ["parallel", "the 
 {
   const six = ["drawPage", "parallel", "ua", "force", "saveData", "noFonts"].map((k) => reasons[k]);
   check("W3 the reasons named for the six conditions differ from one another", six.every(Boolean) && new Set(six.map((s) => s.toLowerCase())).size === 6, show(six));
+}
+{
+  const flightWhy = (r) => { for (const l of r.flight) { const m = /flight: drawn on the page: (.+)$/.exec(l); if (m) return m[1].replace(/:\s*\d+ ms( after opening)?$/, "").trim(); } return null; };
+  const same = (r, want) => { const i = reasonOf(r), f = flightWhy(r); return [!!i && i === f && (!want || want.test(i)), `install ${show(i)}, flight ${show(f)}, lines ${show(r.lines)}, flight lines ${show(r.flight)}`]; };
+  chk("W3 save-data on, the gate having refused the page: the install says the flight's reason, \"save-data is on\"", run("sdRefused"), (r) => same(r, /save-?data/i));
+  chk("W3 save-data on, the gate accepted and compiling in parallel: the install says the flight's reason, \"save-data is on\"", run("sdParallel"), (r) => same(r, /save-?data/i));
+  chk("W3 save-data on with navigator.userAgentData: the install says the flight's reason, \"save-data is on\"", run("sdUa"), (r) => same(r, /save-?data/i));
+  chk("W3 (control) the gate refused, no save-data: the install says the gate's reason, the flight's", run("refused"), (r) => same(r, /gate|gpu/i));
 }
 {
   const r = run("noWorker");
