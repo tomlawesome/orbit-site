@@ -694,7 +694,8 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     if (d1.status === 0) {
       const pics = D.page("readme").pictures ?? {}, nm = Object.fromEntries(set.map(([f, b]) => [f.split(".")[0], P(b, "png")]));
       const copyOf = (k) => join(D.out, "img", `${nm[k].slice(0, 16)}-${pics[nm[k]]?.v?.[0]}.webp`);
-      const pixels = async (f) => (await sharp(f).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).catch(() => ({ data: Buffer.alloc(0) }))).data;
+      /* the file's bytes, not its name: sharp caches what it read under a name, and would answer for a damaged copy with the good one */
+      const pixels = async (f) => (await sharp(readFileSync(f)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).catch(() => ({ data: Buffer.alloc(0) }))).data;
       check("N12 each plain picture got a copy", ["cut", "swapped", "linked", "good", "clear", "g45"].every((k) => pics[nm[k]]?.v?.length === 1 && existsSync(copyOf(k))), JSON.stringify(Object.fromEntries(Object.entries(nm).map(([k, n]) => [k, pics[n]]))));
       // a picture whose colours depend on data a copy would lose
       check("N12 a picture with an ICC colour profile gets its size and v: [], no copy", pics[nm.icc]?.w === 600 && pics[nm.icc]?.h === 400 && pics[nm.icc]?.v?.length === 0 && !D.imgs().some((x) => x.startsWith(`${nm.icc.slice(0, 16)}-`)), JSON.stringify(pics[nm.icc]));
