@@ -666,6 +666,60 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     const r = C.run();
     check(`N10 a source called ${name} is refused: the import exits non-zero`, r.status !== 0 && r.status !== null, `status ${r.status}${r.err ? " " + r.err : ""}`);
   }
+
+  // ---- after the review of step 2 (#201): a copy is checked by its pixels; colour that a copy would lose gets none ----
+  {
+    const { symlinkSync: link, lstatSync: lst } = await import("node:fs");
+    const withChunk = (png, type, data) => { const at = 8 + 25; return Buffer.concat([png.subarray(0, at), chunk(type, data), png.subarray(at)]); }; // after IHDR
+    const stripped = async (b) => { // a PNG without colour chunks of its own, so that only the one added counts
+      const out = [b.subarray(0, 8)]; for (let o = 8; o < b.length;) { const n = b.readUInt32BE(o), t = b.toString("latin1", o + 4, o + 8); if (!["gAMA", "sRGB", "iCCP", "cHRM"].includes(t)) out.push(b.subarray(o, o + 12 + n)); o += 12 + n; } return Buffer.concat(out);
+    };
+    const gam = (v) => { const d = Buffer.alloc(4); d.writeUInt32BE(v); return d; };
+    const base = (k) => gradient(800, 500, k).png().toBuffer();
+    const cut = await base(11), swapped = await base(12), linked = await base(13), good = await base(14);
+    // a transparent PNG with colour hidden under fully transparent pixels
+    const tw = 900, th = 500, tb = Buffer.alloc(tw * th * 4);
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const i = (y * tw + x) * 4; tb[i] = (x / 5) & 255; tb[i + 1] = (y / 3) & 255; tb[i + 2] = ((x + y) / 7) & 255; tb[i + 3] = x < 450 ? 0 : 255; }
+    const clear = await sharp(tb, { raw: { width: tw, height: th, channels: 4 } }).png().toBuffer();
+    const icc = await gradient(600, 400, 15).withIccProfile("p3").png().toBuffer();
+    const g100 = withChunk(await stripped(await base(16)), "gAMA", gam(100000));
+    const g45 = withChunk(await stripped(await base(17)), "gAMA", gam(45455));
+    check("N12 setup: the ICC picture has a profile, and the gAMA ones only a gAMA chunk", !!(await meta(icc)).icc && (await meta(g100)).format === "png" && g100.includes("gAMA") && !g100.includes("sRGB") && !g45.includes("sRGB"), `icc ${!!(await meta(icc)).icc}`);
+    const D = world();
+    const set = [["cut.png", cut, "Cut"], ["swapped.png", swapped, "Swapped"], ["linked.png", linked, "Linked"], ["good.png", good, "Good"], ["clear.png", clear, "Clear"], ["icc.png", icc, "Icc"], ["g100.png", g100, "G100"], ["g45.png", g45, "G45"]];
+    for (const [f, b] of set) D.put(`docs/img/${f}`, b);
+    D.write(readme(...set.map(([f, , alt]) => D.md(f, alt))));
+    const d1 = D.run();
+    check("N12 the import of the pictures exits 0", d1.status === 0, `status ${d1.status}; stderr: ${d1.stderr.slice(-300)}`);
+    if (d1.status === 0) {
+      const pics = D.page("readme").pictures ?? {}, nm = Object.fromEntries(set.map(([f, b]) => [f.split(".")[0], P(b, "png")]));
+      const copyOf = (k) => join(D.out, "img", `${nm[k].slice(0, 16)}-${pics[nm[k]]?.v?.[0]}.webp`);
+      /* the file's bytes, not its name: sharp caches what it read under a name, and would answer for a damaged copy with the good one */
+      const pixels = async (f) => (await sharp(readFileSync(f)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).catch(() => ({ data: Buffer.alloc(0) }))).data;
+      check("N12 each plain picture got a copy", ["cut", "swapped", "linked", "good", "clear", "g45"].every((k) => pics[nm[k]]?.v?.length === 1 && existsSync(copyOf(k))), JSON.stringify(Object.fromEntries(Object.entries(nm).map(([k, n]) => [k, pics[n]]))));
+      // a picture whose colours depend on data a copy would lose
+      check("N12 a picture with an ICC colour profile gets its size and v: [], no copy", pics[nm.icc]?.w === 600 && pics[nm.icc]?.h === 400 && pics[nm.icc]?.v?.length === 0 && !D.imgs().some((x) => x.startsWith(`${nm.icc.slice(0, 16)}-`)), JSON.stringify(pics[nm.icc]));
+      check("N12 a PNG with gAMA 100000 and no sRGB chunk gets its size and v: [], no copy", pics[nm.g100]?.w === 800 && pics[nm.g100]?.v?.length === 0 && !D.imgs().some((x) => x.startsWith(`${nm.g100.slice(0, 16)}-`)), JSON.stringify(pics[nm.g100]));
+      check("N12 a PNG with gAMA 45455 still gets its copy", pics[nm.g45]?.v?.length === 1 && existsSync(copyOf("g45")), JSON.stringify(pics[nm.g45]));
+      // damage the copies, then import again
+      const want = {}; for (const k of ["cut", "swapped", "linked", "good", "clear"]) want[k] = await pixels(copyOf(k));
+      const keep = readFileSync(copyOf("good"));
+      writeFileSync(copyOf("cut"), readFileSync(copyOf("cut")).subarray(0, 40));        // cut short
+      writeFileSync(copyOf("swapped"), keep);                                           // another valid WebP (the good picture's, same size)
+      const lf = copyOf("linked"); rmSync(lf); link(copyOf("good"), lf);                // a link to a valid WebP
+      const old = new Date("2020-01-01T00:00:00Z");
+      for (const k of ["good", "clear"]) utimesSync(copyOf(k), old, old);
+      const d2 = D.run();
+      check("N12 the next import exits 0", d2.status === 0, `status ${d2.status}; stderr: ${d2.stderr.slice(-300)}`);
+      for (const [k, what] of [["cut", "cut short"], ["swapped", "swapped for another valid WebP"], ["linked", "swapped for a symlink"]]) {
+        const f = copyOf(k), isFile = existsSync(f) && lst(f).isFile();
+        check(`N12 a copy ${what} is put right by the next import: a regular file with the right pixels`, isFile && (await pixels(f)).equals(want[k]), `regular file ${isFile}, ${isFile ? (await pixels(f)).length : 0} pixel bytes vs ${want[k].length}`);
+      }
+      check("N12 the table is the same after the repair, and the folder is accepted", JSON.stringify(D.page("readme").pictures) === JSON.stringify(pics) && D.shape().length === 0, JSON.stringify(D.shape().slice(0, 3)));
+      for (const k of ["good", "clear"]) check(`N12 a good copy (${k === "clear" ? "a transparent PNG's, colour hidden under clear pixels" : "plain"}) keeps its file untouched: its mtime is unchanged`, statSync(copyOf(k)).mtimeMs === old.getTime(), `mtime ${statSync(copyOf(k)).mtime.toISOString()}`);
+    }
+    // The slow-encode rule (a copy that cannot be made in time keeps v: [] and no warning) is not tested: it needs a real wait of the encode limit.
+  }
   for (const t of tmpRoots) rmSync(t, { recursive: true, force: true });
 }
 
