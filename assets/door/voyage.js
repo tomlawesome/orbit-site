@@ -973,7 +973,6 @@ export function wantRich() {
    (wantRich). Without a flight's world (not made, or not yet), nothing */
 /** @returns {Promise<boolean | null>} */
 export function compileRich() { return richCompile ? richCompile() : Promise.resolve(false); }
-export const richReady = () => richOK;
 
 /* what lies over the rush: the Earth, the moon, the star, the docs' constellations, the shock's light. A program of
    its own, drawn over the first and blended by how much of it still shows through (alpha), so the sum is exactly the

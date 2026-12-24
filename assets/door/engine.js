@@ -361,9 +361,6 @@ export function deepTilt(tu) {
   const q = Math.min(1, Math.max(0, (tu - FAR_T0) / (FAR_T1 - FAR_T0)));
   return A_TILT * q * q * (3 - 2 * q);
 }
-/** how much larger the galaxy looks than the mark's ring, at tu */
-/** @param {number} tu @param {number} H */
-export const deepGrowth = (tu, H) => deepDistance(FAR_T0, H) / deepDistance(tu, H);
 
 /** @type {Profile} */
 export const UP = {
