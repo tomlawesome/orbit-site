@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { deflateSync } from "node:zlib";
-import { checkDocs } from "./docs-shape.mjs";
+import { checkDocs, COPY } from "./docs-shape.mjs";
 
 let failed = false;
 const check = (name, ok, detail) => {
@@ -381,7 +381,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
 
   if (pagesOk) {
     const want = [nA, nB, nC, nE, nW, ...Array.from({ length: 16 }, (_, i) => `${sha16(png(2000 + i))}.png`), ...Array.from({ length: 16 }, (_, i) => `${sha16(png(3000 + i))}.png`)].sort();
-    const have = imgFiles();
+    const have = imgFiles().filter((f) => !COPY.test(f)); // the smaller copies (#201) are the shape check's, E5
     check("E2 img/ holds exactly the pictures the sections use (37 files; the pre-seeded unused ones are gone)",
       JSON.stringify(have) === JSON.stringify(want), `has ${have.length} files, want ${want.length}; missing ${JSON.stringify(want.filter((x) => !have.includes(x)))}; extra ${JSON.stringify(have.filter((x) => !want.includes(x)))}`);
     check("E2 the unused pictures that were already there are removed", !have.includes("0123456789abcdef.png") && !have.includes("fedcba9876543210.jpg"), `has ${JSON.stringify(have.filter((x) => /^(0123|fedc)/.test(x)))}`);
@@ -426,7 +426,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     check("E4 the 17th picture of a source becomes a link to its file in the repo", link(html("launcher"), `https://github.com/${lastL}/blob/main/p16.png`, "Launch 16"), "no link to p16.png reading Launch 16 in the launcher page");
     check("E4 the 17th picture is warned about, naming the source and the address", warned(r1, "p16.png", bySlug.launcher), `stderr: ${r1.stderr.slice(0, 200)}`);
     check("E4 the 16th picture is an img (control: only the 17th is a link)", !link(html("launcher"), `https://github.com/${lastL}/blob/main/p15.png`, "Launch 15") && html("launcher").includes(`${sha16(png(3015))}.png`), "the 16th is not a copied img");
-    check("E4 pictures that were copied raise no warning (control)", !["a.png", "a-copy.png", "b.png", "c.gif", "w.webp", "edge.png", "sec/p0.png"].some((n) => lines(r1).some((l) => l.includes(n))),
+    check("E4 pictures that were copied raise no warning of a picture not copied (control)", !["a.png", "a-copy.png", "b.png", "c.gif", "w.webp", "edge.png", "sec/p0.png"].some((n) => lines(r1).some((l) => l.includes(n) && l.includes("not copied"))),
       `stderr names a copied picture: ${lines(r1).filter((l) => /a\.png|b\.png|c\.gif|w\.webp|edge\.png|sec\/p0/.test(l)).slice(0, 2).join(" | ")}`);
 
     // no raw host anywhere
@@ -448,15 +448,15 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     writeSources(true);
     const r2 = run();
     check("E6 a second import exits 0", r2.status === 0, `status ${r2.status}; stderr: ${r2.stderr.slice(0, 300)}`);
-    const have2 = imgFiles();
+    const have2 = imgFiles().filter((f) => !COPY.test(f));
     check("E6 a picture no section uses any more is removed (the webp and the 1 MiB one)", !have2.includes(nW) && !have2.includes(nE), `still has ${JSON.stringify(have2.filter((x) => x === nW || x === nE))}`);
     check("E6 a picture another source still uses stays (a-copy.png is gone from the readme, but a.png is still used twice)", have2.includes(nA), `has ${JSON.stringify(have2.slice(0, 4))}`);
     check("E6 the other pictures stay (control: 37 minus the two removed is 35)", have2.length === 35 && have2.includes(nB) && have2.includes(nC), `has ${have2.length} files`);
     const shape2 = (() => { try { return checkDocs(out, sources); } catch (e) { return [`threw: ${e.message}`]; } })();
     check("E6 the output of the second import passes the docs shape check", shape2.length === 0, JSON.stringify(shape2.slice(0, 3)));
-    const r3 = run();
+    const all2 = imgFiles(), r3 = run();
     check("E6 a third import of the same sources leaves the same files (control: the same bytes give the same file)",
-      r3.status === 0 && JSON.stringify(imgFiles()) === JSON.stringify(have2), `status ${r3.status}; ${imgFiles().length} files vs ${have2.length}`);
+      r3.status === 0 && JSON.stringify(imgFiles()) === JSON.stringify(all2), `status ${r3.status}; ${imgFiles().length} files vs ${all2.length}`);
   }
   rmSync(tmp, { recursive: true, force: true });
 }
@@ -567,7 +567,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
     check(`${label}: the import exits 0 and writes the page`, ok, `status ${r.status}; stderr: ${stderr.slice(0, 300)}`);
     const h = ok ? JSON.parse(readFileSync(join(out, `${slug}.json`), "utf8")).sections.map((x) => x.html).join("\n") : "";
     const imgDir = join(out, "img");
-    const files = existsSync(imgDir) ? readdirSync(imgDir) : [];
+    const files = existsSync(imgDir) ? readdirSync(imgDir).filter((f) => !COPY.test(f)) : [];
     const bytes = files.reduce((a, f) => a + statSync(join(imgDir, f)).size, 0);
     const pastWarned = (p) => stderr.split("\n").some((l) => l.includes(posix.join(rel, p)) && l.includes("past"));
     return { ok, h, files, bytes, pastWarned, gh: (p) => `https://github.com/${target.repo}/blob/main/${posix.join(rel, p)}` };
@@ -664,7 +664,7 @@ const padded = (head, size) => Buffer.concat([head, Buffer.alloc(size - head.len
   const O = "tomlawesome/orbit";
   const put = (dir, path, data) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), data); };
   const stub = (s2) => `# ${s2.name}\n\nAbout ${s2.name}.\n\n## Quick start\n\nText for ${s2.name}.\n\n## Details\n\nMore text.\n` + (s2.skip || []).map((h) => `\n## ${h}\n\nLeft out.\n`).join("");
-  const KINDS = new Set(["link-cleaned", "link-dropped", "block-lost-text", "block-unclosed", "picture-not-copied", "skip-unmatched", "more"]);
+  const KINDS = new Set(["link-cleaned", "link-dropped", "block-lost-text", "block-unclosed", "picture-not-copied", "picture-not-sized", "skip-unmatched", "more"]);
   const pairs = new Set(sources.map((s2) => `${s2.repo}\t${s2.path}`));
   const BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
   let k = 0;

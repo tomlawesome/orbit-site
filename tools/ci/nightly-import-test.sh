@@ -1587,7 +1587,7 @@ in_fence() {
 }
 # fence_lines: every line inside a fence starts with a kind and two spaces; prints how many there are
 fence_lines() {
-  awk '$0 == "````" { f = !f; next } f { n++; if ($0 !~ /^(link-cleaned|link-dropped|block-lost-text|block-unclosed|picture-not-copied|skip-unmatched|more)  /) bad++ }
+  awk '$0 == "````" { f = !f; next } f { n++; if ($0 !~ /^(link-cleaned|link-dropped|block-lost-text|block-unclosed|picture-not-copied|picture-not-sized|skip-unmatched|more)  /) bad++ }
     END { if (bad) print -1; else print n + 0 }' "$body"
 }
 warn_ok() { # warn_ok <scenario> <what it is>: the job exits 0 and the merge request is set to merge
