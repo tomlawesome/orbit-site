@@ -4,7 +4,8 @@
  *   Names clear of results     every constellation name lies wholly left or wholly right of the results column and inside the window
  *   Name on its own side       a name left of the window's middle ends at its anchor, one right of it starts there
  *   Hover label away from star the label of the leftmost star lies right of it, of the rightmost star left of it (1280x800)
- *   Same place in both         a name with the same text on /ar/ and / has the same box
+ *   Same place in both         a name on /ar/ and / has the same box, both drawn from the English index: after an import the
+ *                              translation can be a section behind, and one section more moves every later star
  *   Word order                 on /ar/ the label of a mixed Arabic and Latin title draws its Arabic to the right of its Latin
  *   Narrow and mid             at 600 and 900 wide the chart is not wide and each name is centred on its anchor
  *   Page chart                 on /ar/#docs/using every page-chart label starts right of its own star
@@ -53,14 +54,15 @@ const READY = () => {
 };
 
 let browser = null;
-const open = async (path, w, h) => {
+const open = async (path, w, h, englishIndex = false) => {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await ctx.newPage();
+  if (englishIndex) await page.route(/\/assets\/docs-i18n\/ar\/index\.json(\?.*)?$/, (route) => route.fulfill({ path: join(here, "../../assets/docs/index.json"), contentType: "application/json" }));
   await page.goto(`${SITE}${path}`, { waitUntil: "load" });
   return { page, close: () => ctx.close() };
 };
-const openWide = async (path, w, h) => {
-  const s = await open(path, w, h);
+const openWide = async (path, w, h, englishIndex) => {
+  const s = await open(path, w, h, englishIndex);
   try { await s.page.waitForFunction(READY, null, { timeout: 20000 }); } catch { /* the checks say it */ }
   await s.page.waitForTimeout(700);
   return s;
@@ -68,7 +70,7 @@ const openWide = async (path, w, h) => {
 
 try {
   browser = await openBrowser(playwright, BROWSER);
-  const seen = {};   /* "<size>" -> { ar, en } names, for the same-place check */
+  const seen = {};   /* "<size>" -> the English names, for the same-place check */
 
   for (const [w, h] of SIZES) {
     for (const [lang, path] of [["ar", "ar/#docs"], ["en", "#docs"]]) {
@@ -77,7 +79,7 @@ try {
       const ok = m.names.length > 0 && m.names.some((n) => (n.l + n.r) / 2 < m.iw / 2) && m.names.some((n) => (n.l + n.r) / 2 >= m.iw / 2);
       check(`Names present on both sides, ${tag}`, ok, (ok ? `${m.names.length} names` : `${m.names.length} names; the chart never went wide with a name on each side of the middle`));
       if (!ok) { await s.close(); continue; }
-      (seen[`${w}x${h}`] ||= {})[lang] = m.names;
+      if (lang === "en") seen[`${w}x${h}`] = m.names;
 
       const bad = m.names.filter((n) => !((n.r <= m.res.l + TOL || n.l >= m.res.r - TOL) && n.l >= -TOL && n.r <= m.iw + TOL));
       check(`Names clear of the results, ${tag}`, bad.length === 0,
@@ -120,14 +122,17 @@ try {
     }
   }
 
-  for (const [size, v] of Object.entries(seen)) {
-    if (!v.ar || !v.en) continue;
-    const diff = [];
-    for (const a of v.ar) {
-      const e = v.en.find((n) => n.text === a.text);
-      if (e && (Math.abs(e.l - a.l) > TOL || Math.abs(e.r - a.r) > TOL)) diff.push(`"${a.text}" ar ${f(a.l)} to ${f(a.r)}, en ${f(e.l)} to ${f(e.r)}`);
+  for (const [w, h] of SIZES) {
+    const en = seen[`${w}x${h}`];
+    if (!en) continue;   /* said above */
+    const s = await openWide("ar/#docs", w, h, true), ar = (await s.page.evaluate(NAMES)).names, diff = [];
+    await s.close();
+    for (const e of en) {
+      const a = ar.find((n) => n.text === e.text);
+      if (!a) diff.push(`"${e.text}" is not on the Arabic chart`);
+      else if (Math.abs(e.l - a.l) > TOL || Math.abs(e.r - a.r) > TOL) diff.push(`"${e.text}" ar ${f(a.l)} to ${f(a.r)}, en ${f(e.l)} to ${f(e.r)}`);
     }
-    check(`Same place in both languages, ${size}`, diff.length === 0, diff.length ? `${diff.length} names differ: ${diff.join("; ")}` : "names with the same text sit in the same box");
+    check(`Same place in both languages, ${w}x${h}`, diff.length === 0, diff.length ? `${diff.length} names differ: ${diff.join("; ")}` : `${en.length} names sit in the same box`);
   }
 
   for (const [w, h] of [[600, 900], [900, 800]]) {
