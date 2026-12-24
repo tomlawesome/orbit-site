@@ -131,4 +131,67 @@ await T.attempt("T49", async () => {
   refused("a page behind naming an outside address", behindWith("https://example.invalid/x.png"), /picture|img|shot/);
   refused("a page behind naming a name that is not a picture's", behindWith("assets/docs/img/not-a-hash.png"), /picture|img|shot/);
 });
+
+/* #201 step 1 (the readers), from the issue's specification alone: a translated page carries the English page's
+   `pictures` table unchanged, an index entry (English or translated) never carries one, the English folder holds the
+   copies, and a language's folder is old or new (index sections with or without text, with a search.json that
+   matches) on its own, whatever English is. */
+await T.attempt("R201", async () => {
+  const webp = () => { const tail = Buffer.concat([Buffer.from("WEBPVP8L", "latin1"), Buffer.from([5, 0, 0, 0, 0x2f, 0, 0, 0, 7, 0])]); const n = Buffer.alloc(4); n.writeUInt32LE(tail.length); return Buffer.concat([Buffer.from("RIFF", "latin1"), n, tail]); };
+  const shot = (fx) => /assets\/docs\/img\/([0-9a-f]{16}\.png)/.exec(fx.read("assets/docs/readme.json").sections.find((x) => x.id === "shot").html)[1];
+  const TABLE = (fx) => ({ [shot(fx)]: { w: 2880, h: 1800, v: [1440] } });
+  const editAt = (fx, file, fn) => { const f = fx.at(file), j = JSON.parse(readFileSync(f, "utf8")); fn(j); writeFileSync(f, JSON.stringify(j)); };
+  /* English with the table and its copy; the German page carrying the same table */
+  const withTable = (fx, de = TABLE(fx)) => {
+    const name = shot(fx), t = TABLE(fx);
+    editAt(fx, "assets/docs/readme.json", (j) => { j.pictures = t; });
+    writeFileSync(fx.at(`assets/docs/img/${name.slice(0, 16)}-1440.webp`), webp());
+    if (de) editAt(fx, "assets/docs-i18n/de/readme.json", (j) => { j.pictures = de; });
+    return name;
+  };
+  const accepted = (name, mutate) => {
+    const fx = fresh();
+    try { mutate(fx); const r = shape(fx);
+      T.check(`R201 accepts ${name}`, r.status === 0, r.status === -1 ? r.text : `exit ${r.status}: ${r.text.slice(0, 220).replace(/\n/g, " | ")}`);
+    } finally { fx.cleanup(); }
+  };
+  const refused = (name, mutate, want, control) => {
+    const fx = fresh();
+    try { mutate(fx); const r = shape(fx);
+      let c = { status: 0, text: "" };
+      if (control) { const fy = fresh(); try { control(fy); c = shape(fy); } finally { fy.cleanup(); } }
+      T.check(`R201 refuses ${name}`, r.status === 1 && want.test(r.text) && c.status === 0, c.status !== 0 ? `control (without the fault) exit ${c.status}: ${c.text.slice(0, 160).replace(/\n/g, " | ")}` : r.status === -1 ? r.text : `exit ${r.status}, want 1 naming ${want}; got ${r.text.slice(0, 200).replace(/\n/g, " | ")}`);
+    } finally { fx.cleanup(); }
+  };
+  /* the language's folder in the new layout: the index without text, search.json beside it */
+  const newDe = (fx) => {
+    const idx = fx.read("assets/docs-i18n/de/index.json");
+    const search = { sources: idx.sources.map((s) => ({ slug: s.slug, sections: s.sections.map((x) => ({ id: x.id, text: x.text })) })) };
+    editAt(fx, "assets/docs-i18n/de/index.json", (j) => { for (const s of j.sources) for (const x of s.sections) delete x.text; });
+    writeFileSync(fx.at("assets/docs-i18n/de/search.json"), JSON.stringify(search));
+  };
+
+  accepted("a translated page that carries the English page's table, the English folder holding the copy", (fx) => withTable(fx));
+  accepted("a table with no copies, in English and in the translated page", (fx) => { const t = { [shot(fx)]: { w: 640, h: 400, v: [] } }; editAt(fx, "assets/docs/readme.json", (j) => { j.pictures = t; }); editAt(fx, "assets/docs-i18n/de/readme.json", (j) => { j.pictures = t; }); });
+  const PICT = /pictures/;
+  refused("a translated page whose table differs from the English page's (a width)", (fx) => withTable(fx, { [shot(fx)]: { w: 2880, h: 1800, v: [720] } }), PICT, (fx) => withTable(fx));
+  refused("a translated page whose table differs from the English page's (a size)", (fx) => withTable(fx, { [shot(fx)]: { w: 1000, h: 1800, v: [1440] } }), PICT, (fx) => withTable(fx));
+  refused("a translated page with a table where the English page has none", (fx) => editAt(fx, "assets/docs-i18n/de/readme.json", (j) => { j.pictures = TABLE(fx); }), PICT, (fx) => withTable(fx));
+  refused("a translated page with no table where the English page has one", (fx) => withTable(fx, null), PICT, (fx) => withTable(fx));
+  refused("a translated page with an empty table where the English page has one", (fx) => withTable(fx, {}), PICT, (fx) => withTable(fx));
+  refused("a translated index entry that carries pictures", (fx) => { withTable(fx); editAt(fx, "assets/docs-i18n/de/index.json", (j) => { j.sources.find((e) => e.slug === "readme").pictures = TABLE(fx); }); }, /pictures|index/, (fx) => withTable(fx));
+  refused("a translated page's table that is not the shape of a table", (fx) => { withTable(fx, { [shot(fx)]: { w: 0, h: 1800, v: [] } }); editAt(fx, "assets/docs/readme.json", (j) => { j.pictures = { [shot(fx)]: { w: 0, h: 1800, v: [] } }; }); }, PICT, (fx) => withTable(fx));
+  refused("a translated folder with a copy of its own (it has no img/)", (fx) => { withTable(fx); mkdirSync(fx.at("assets/docs-i18n/de/img")); writeFileSync(fx.at(`assets/docs-i18n/de/img/${shot(fx).slice(0, 16)}-1440.webp`), webp()); }, /img/, (fx) => withTable(fx));
+  refused("an English copy no table names, beside a translated page that has the English table", (fx) => { withTable(fx); writeFileSync(fx.at(`assets/docs/img/${shot(fx).slice(0, 16)}-720.webp`), webp()); }, /-720\.webp|img/, (fx) => withTable(fx));
+
+  /* a language's folder in the new layout (English may still be old: each folder is old or new on its own) */
+  accepted("a translated folder in the new layout (index without text, search.json beside it), English old", (fx) => newDe(fx));
+  accepted("a translated folder in the new layout with the pictures table of the English page", (fx) => { withTable(fx); newDe(fx); });
+  refused("a translated folder with search.json beside an index that still has text", (fx) => { newDe(fx); editAt(fx, "assets/docs-i18n/de/index.json", (j) => { j.sources[0].sections[0].text = "x"; }); }, /index\.json|search\.json/, newDe);
+  refused("a translated folder with an index without text and no search.json that is not the whole index", (fx) => editAt(fx, "assets/docs-i18n/de/index.json", (j) => { delete j.sources[0].sections[0].text; }), /index\.json|text/, newDe);
+  refused("a translated search.json with a wrong id", (fx) => { newDe(fx); editAt(fx, "assets/docs-i18n/de/search.json", (j) => { j.sources[0].sections[0].id = "ghost"; }); }, /search\.json/, newDe);
+  refused("a translated search.json with its sections in the other order", (fx) => { newDe(fx); editAt(fx, "assets/docs-i18n/de/search.json", (j) => { j.sources[0].sections.reverse(); }); }, /search\.json/, newDe);
+  refused("a translated search.json with its sources in the other order", (fx) => { newDe(fx); editAt(fx, "assets/docs-i18n/de/search.json", (j) => { j.sources.reverse(); }); }, /search\.json/, newDe);
+  refused("a translated search.json with a text that is not a string", (fx) => { newDe(fx); editAt(fx, "assets/docs-i18n/de/search.json", (j) => { j.sources[0].sections[0].text = 1; }); }, /search\.json/, newDe);
+});
 T.done();

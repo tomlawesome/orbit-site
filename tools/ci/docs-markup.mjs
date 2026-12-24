@@ -61,9 +61,9 @@ export const offMarkup = (h) => {
   return "";
 };
 
-/* each section of each page in dir (not the index) whose html is off the table, as a line for the log */
+/* each section of each page in dir (not the index or search.json, which hold no html) whose html is off the table, as a line for the log */
 export function markupProblems(dir) {
-  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json") : [];
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json") : [];
   const out = [];
   for (const f of files) {
     for (const s of JSON.parse(readFileSync(join(dir, f), "utf8")).sections || []) {
