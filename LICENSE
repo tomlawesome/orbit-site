@@ -69,7 +69,7 @@ licence does. Nothing here restricts any right you hold under them.
     licence is beside it (OFL-*.txt).
   - Mermaid, in assets/vendor/, which draws diagrams in the docs, is
     licensed under the MIT licence (mermaid-LICENSE.txt beside it). Its
-    file carries other projects' code under their own terms, which
+    files carry other projects' code under their own terms, which
     README.md lists; among them elkjs, under the Eclipse Public License
     2.0, whose source is at https://github.com/kieler/elkjs.
   - The import and test tools depend on marked (MIT), sharp (Apache-2.0)

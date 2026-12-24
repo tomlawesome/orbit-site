@@ -29,9 +29,9 @@
 #     fetches the archive itself, by job id, with its own job token, into a
 #     scratch directory, and opens it with python's zipfile: only the entries
 #     assets/docs/<slug>.json for each source in tools/docs-sources.json,
-#     assets/docs/index.json and the pictures assets/docs/img/<16 hex>.(png|jpg|
-#     webp|gif), regular files, under the size caps, are read, and
-#     each is written by this script, never unpacked by a tool that follows
+#     assets/docs/index.json and search.json, the pictures assets/docs/img/<16
+#     hex>.(png|jpg|webp|gif) and their smaller copies <16 hex>-<width>.webp
+#     (#201), regular files, under the size caps, are read, and each is written by this script, never unpacked by a tool that follows
 #     names or links; and import-warnings.txt, required, at the archive's root,
 #     outside assets/docs/ so it can never reach the commit;
 #   - what is written is held to the shape the import writes
@@ -58,7 +58,7 @@
 # With the argument `translations` (job publish_translations, #125 stage 2) it
 # does the same for the artifact of `translate_docs`, the job that holds the
 # Anthropic key and translates the committed English: only the entries
-# assets/docs-i18n/<lang>/<slug|index>.json, assets/i18n/<lang>.json and
+# assets/docs-i18n/<lang>/<slug|index|search>.json, assets/i18n/<lang>.json and
 # tools/i18n/state/<lang>.json, for a language of HEAD's tools/i18n/languages.json
 # (never en), and translate-report.json, required, at the root, which never
 # reaches the commit. Each language comes whole or not at all. The pages are
@@ -93,14 +93,17 @@ EXPECT_PATH=ai/orbit-site
 # What the import writes: a page per source and an index, about 220 KB in
 # eleven files for ten sources, and its pictures, at most 16 a source of 1 MiB
 # each and 6 MiB in all (MAX_PICTURE_BYTES_TOTAL in tools/import-docs-lib.mjs;
-# docs-shape.mjs holds the artifact's img/ to that sum). Well above that, but
-# nowhere near "a disk". Entries, counted from HEAD's tools/docs-sources.json
-# so the cap follows the sources (#130): 3 folders, a page per source, the
-# index, 16 pictures per source and the warnings file (#82) -- 175 for ten.
+# docs-shape.mjs holds the artifact's img/ to that sum), and the pictures'
+# smaller copies (#201), one a picture and 3 MiB in all, a cap of their own.
+# Well above that, but nowhere near "a disk". Entries, counted from HEAD's
+# tools/docs-sources.json so the cap follows the sources (#130): 3 folders, a
+# page per source, the index and search.json, 16 pictures and 16 copies per
+# source and the warnings file (#82) -- 336 for ten.
 MAX_PICTURES_PER_SOURCE=16
 MAX_PICTURE_BYTES=1048576
 MAX_FILE_BYTES=2097152
-MAX_TOTAL_BYTES=8388608
+MAX_COPIES_BYTES=3145728
+MAX_TOTAL_BYTES=12582912
 MAX_ZIP_BYTES=16777216
 # The warnings file (#82): at most 200 lines of 400 characters, 64 KiB in all;
 # the import keeps to these (tools/import-docs.mjs), so a file past them means
@@ -312,20 +315,25 @@ download() { # download <job id> <file>
 # program, from the bytes, to names it chose.
 unpack() {
   env -u ORBIT_SITE_IMPORT_TOKEN -u CI_JOB_TOKEN \
-    python3 -I - "$1" "$2" "$3" "$MAX_PICTURES_PER_SOURCE" "$MAX_FILE_BYTES" "$MAX_TOTAL_BYTES" "$MAX_PICTURE_BYTES" <<'PY'
+    python3 -I - "$1" "$2" "$3" "$MAX_PICTURES_PER_SOURCE" "$MAX_FILE_BYTES" "$MAX_TOTAL_BYTES" "$MAX_PICTURE_BYTES" "$MAX_COPIES_BYTES" <<'PY'
 import json, os, re, stat, sys, zipfile
 
 zpath, out, srcs = sys.argv[1], sys.argv[2], sys.argv[3]
-per_source, max_file, max_total, max_picture = int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7])
+per_source, max_file, max_total, max_picture, max_copies = (int(a) for a in sys.argv[4:9])
 picture = re.compile(r"assets/docs/img/[0-9a-f]{16}\.(png|jpg|webp|gif)\Z")
+# a picture's smaller copy, at most 1440 wide
+copy = re.compile(r"assets/docs/img/[0-9a-f]{16}-([1-9][0-9]{0,2}|1[0-3][0-9]{2}|14[0-3][0-9]|1440)\.webp\Z")
 
 def refuse(msg):
     print("refusing the artifact: " + msg)
     sys.exit(1)
 
 sources = json.load(open(srcs))
-allowed = {"assets/docs/index.json", "import-warnings.txt"} | {"assets/docs/%s.json" % s["slug"] for s in sources}
-max_entries = 3 + len(sources) + 1 + per_source * len(sources) + 1
+required = {"assets/docs/index.json", "import-warnings.txt"} | {"assets/docs/%s.json" % s["slug"] for s in sources}
+# not in the old layout; docs-shape.mjs says which goes with the index
+allowed = required | {"assets/docs/search.json"}
+max_pictures = per_source * len(sources)
+max_entries = 3 + len(sources) + 2 + 2 * max_pictures + 1
 try:
     z = zipfile.ZipFile(zpath)
     infos = z.infolist()
@@ -333,7 +341,7 @@ except Exception:
     refuse("not a zip archive")
 if len(infos) > max_entries:
     refuse("%d entries, more than %d" % (len(infos), max_entries))
-files, seen, total = [], set(), 0
+files, seen, total, pictures, copies, copied = [], set(), 0, 0, 0, 0
 for i in infos:
     mode = (i.external_attr >> 16) & 0xFFFF
     printable = i.filename.encode("ascii", "replace").decode()[:80]
@@ -341,9 +349,10 @@ for i in infos:
         if mode and not stat.S_ISDIR(mode):
             refuse("%s is not a directory" % printable)
         continue
-    pic = picture.match(i.filename)
+    small = copy.match(i.filename)
+    pic = picture.match(i.filename) or small
     if i.filename not in allowed and not pic:
-        refuse("%s is not a file the import writes (only assets/docs/<slug>.json, index.json, img/<16 hex>.<png|jpg|webp|gif> and import-warnings.txt)" % printable)
+        refuse("%s is not a file the import writes (only assets/docs/<slug>.json, index.json, search.json, img/<16 hex>.<png|jpg|webp|gif>, img/<16 hex>-<width>.webp and import-warnings.txt)" % printable)
     if mode and not stat.S_ISREG(mode):
         refuse("%s is not a regular file (a link or a device)" % printable)
     if i.filename in seen:
@@ -354,11 +363,22 @@ for i in infos:
         refuse("%s is larger than %d bytes" % (printable, max_picture if pic else max_file))
     seen.add(i.filename)
     total += i.file_size
+    if small:
+        copies += 1
+        copied += i.file_size
+    elif pic:
+        pictures += 1
     files.append(i)
+if pictures > max_pictures:
+    refuse("%d pictures, more than %d" % (pictures, max_pictures))
+if copies > max_pictures:
+    refuse("%d smaller copies of pictures, more than %d" % (copies, max_pictures))
+if copied > max_copies:
+    refuse("%d bytes of smaller copies of pictures, more than %d" % (copied, max_copies))
 if total > max_total:
     refuse("%d bytes in all, more than %d" % (total, max_total))
-if not allowed <= seen:
-    refuse("missing: %s" % ", ".join(sorted(allowed - seen)))
+if not required <= seen:
+    refuse("missing: %s" % ", ".join(sorted(required - seen)))
 os.makedirs(os.path.join(out, "assets", "docs", "img"))
 try:
     for i in files:
@@ -379,9 +399,10 @@ PY
 # archive (#125 stage 2), judged as unpack judges the import's: every entry from
 # the archive's own listing before anything is written, then written by this
 # program from the bytes. Allowed: for each language of HEAD's languages.json
-# (never en), assets/docs-i18n/<lang>/<slug>.json for each source and index.json,
-# assets/i18n/<lang>.json and tools/i18n/state/<lang>.json; and
-# translate-report.json, required. A language present comes whole. The
+# (never en), assets/docs-i18n/<lang>/<slug>.json for each source, index.json and
+# search.json, assets/i18n/<lang>.json and tools/i18n/state/<lang>.json; and
+# translate-report.json, required. A language present comes whole (search.json is
+# not in the old layout: docs-i18n-shape.mjs says which goes with the index). The
 # languages present are printed last, one line, for the checks that follow.
 unpack_tr() {
   env -u ORBIT_SITE_IMPORT_TOKEN -u CI_JOB_TOKEN \
@@ -401,9 +422,10 @@ need = {}
 for l in langs:
     need[l] = {"assets/docs-i18n/%s/index.json" % l, "assets/i18n/%s.json" % l, "tools/i18n/state/%s.json" % l} \
         | {"assets/docs-i18n/%s/%s.json" % (l, s["slug"]) for s in sources}
-owner = {f: l for l, fs in need.items() for f in fs}
+search = {"assets/docs-i18n/%s/search.json" % l: l for l in langs}
+owner = {**{f: l for l, fs in need.items() for f in fs}, **search}
 dirs = {"assets/", "assets/docs-i18n/", "assets/i18n/", "tools/", "tools/i18n/", "tools/i18n/state/"} | {"assets/docs-i18n/%s/" % l for l in langs}
-max_entries = len(dirs) + sum(len(v) for v in need.values()) + 1
+max_entries = len(dirs) + len(owner) + 1
 try:
     z = zipfile.ZipFile(zpath)
     infos = z.infolist()
@@ -420,7 +442,7 @@ for i in infos:
             refuse("%s is not a directory" % printable)
         continue
     if i.filename not in owner and i.filename != "translate-report.json":
-        refuse("%s is not a file the translation writes (only assets/docs-i18n/<lang>/<slug|index>.json, assets/i18n/<lang>.json and tools/i18n/state/<lang>.json for a language of tools/i18n/languages.json but en, and translate-report.json)" % printable)
+        refuse("%s is not a file the translation writes (only assets/docs-i18n/<lang>/<slug|index|search>.json, assets/i18n/<lang>.json and tools/i18n/state/<lang>.json for a language of tools/i18n/languages.json but en, and translate-report.json)" % printable)
     if mode and not stat.S_ISREG(mode):
         refuse("%s is not a regular file (a link or a device)" % printable)
     if i.filename in seen:
@@ -436,7 +458,7 @@ if total > max_total:
     refuse("%d bytes in all, more than %d" % (total, max_total))
 if "translate-report.json" not in seen:
     refuse("missing: translate-report.json")
-present = [l for l in langs if need[l] & seen]
+present = [l for l in langs if any(owner.get(f) == l for f in seen)]
 for l in present:
     if not need[l] <= seen:
         refuse("%s is not whole; missing: %s" % (l, ", ".join(sorted(need[l] - seen))))
@@ -669,7 +691,7 @@ translation_lag() {
   cgit ls-tree -r --name-only HEAD -- assets/docs-i18n > "$lagd/tree" || return 1
   while IFS= read -r f; do
     case $f in assets/docs-i18n/*/*.json) ;; *) continue ;; esac
-    case ${f#assets/docs-i18n/} in */*/*|*/index.json) continue ;; esac
+    case ${f#assets/docs-i18n/} in */*/*|*/index.json|*/search.json) continue ;; esac
     n=$((n + 1))
     cgit cat-file blob "HEAD:$f" > "$lagd/pages/$n" || return 1
     printf '%s\t%s\n' "$n" "$f" >> "$lagd/pages.txt"
@@ -877,7 +899,8 @@ main() {
 
   echo "== compare with $TARGET"
   base=$(cgit rev-parse HEAD)
-  # The index is built afresh: the base commit's tree, its pictures taken out,
+  # The index is built afresh: the base commit's tree, its pictures and
+  # search.json (which an archive in the old layout does not have) taken out,
   # plus the checked pages and pictures as blobs, nothing else, and not through
   # the work tree at all, so the merge request's assets/docs/img/ is exactly the
   # archive's. A path outside assets/docs in the result stops the job.
@@ -931,7 +954,7 @@ main() {
       [ -n "$ok" ] || printf '%s\n' "$f"
     done)
   else
-    cgit rm -r -q --cached --ignore-unmatch -- assets/docs/img
+    cgit rm -r -q --cached --ignore-unmatch -- assets/docs/img assets/docs/search.json
     for f in "$art"/assets/docs/*.json "$art"/assets/docs/img/*; do
       [ -f "$f" ] || continue   # an empty img/ leaves its pattern unexpanded
       blob=$(cgit hash-object -w --no-filters -- "$f")

@@ -35,6 +35,9 @@ main() {
   # there are none); the publish job requires the file, so a missing one stops
   # the job here, and none left from before can stand in for it
   rm -f import-warnings.txt
+  # the search text's file (#201) is written anew or not at all: one left from the checkout beside an index in the old
+  # layout would have the publish refuse every night after the import went back to that layout
+  rm -f assets/docs/search.json
   node tools/import-docs.mjs
   n=$(find assets/docs -type f -name '*.json' | wc -l)
   [ "$n" -gt 0 ] || { echo "the import wrote no pages"; exit 1; }

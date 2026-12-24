@@ -235,5 +235,150 @@ const mibs = (d, k, base) => { bare(d); for (let i = 0; i < k; i++) pic(d, padde
 refuses("P7 img/ summing to 7 MiB (seven 1 MiB pictures, each used)", (d) => mibs(d, 7, 700), "img");
 accepts("P7 control: img/ summing to 5 MiB (five 1 MiB pictures, each used)", (d) => mibs(d, 5, 700));
 
+
+/* #201 step 1 (the readers): a page may have `pictures` and a folder may be old (every index section has `text`, no
+   search.json) or new (none has, and search.json matches). Both are accepted; anything between, and each way a table,
+   a copy or search.json could be wrong, is refused. Written from the issue's specification alone. */
+const MAXCOPY = 3 * MIB;
+const newLayout = (d) => { /* the copy of assets/docs as the new layout writes it: the index without text, search.json beside it */
+  const idx = JSON.parse(readFileSync(join(d, "index.json"), "utf8"));
+  const search = { sources: idx.sources.map((s) => ({ slug: s.slug, sections: s.sections.map((x) => ({ id: x.id, text: x.text })) })) };
+  for (const s of idx.sources) for (const x of s.sections) delete x.text;
+  writeFileSync(join(d, "index.json"), JSON.stringify(idx));
+  writeFileSync(join(d, "search.json"), JSON.stringify(search));
+};
+const copyName = (name, width) => `${name.slice(0, 16)}-${width}.webp`;
+/* a PNG picture shown by PAGE with a table entry and one WebP copy: pictured(d, o) -> its name */
+const pictured = (d, o = {}) => {
+  const bytes = o.bytes ?? png(o.seed ?? 70), name = pic(d, bytes, "png", o.pic ?? {});
+  const entry = "entry" in o ? o.entry : { w: 2880, h: 1800, v: [1440] }; /* an explicit null stays null */
+  edit(d, o.page ?? PAGE, (j) => { j.pictures = { ...(j.pictures || {}), ...(o.table ?? { [name]: entry }) }; });
+  if (o.copy !== false) for (const w of Array.isArray(entry?.v) ? entry.v.filter((x) => Number.isInteger(x) && x > 0) : []) if (o.copyBytes !== null) writeFileSync(join(d, "img", copyName(name, w)), o.copyBytes ?? webp(o.seed ?? 70));
+  return name;
+};
+/* refused, the problem naming every text in want; control(d), when given, makes the same folder without the one thing
+   refused, and that must be accepted: a refusal that holds only because the new files are refused as a whole proves nothing */
+const takes = (name, mutate, want, control = null) => {
+  const d = fresh(); mutate(d);
+  const p = checkDocs(d, sources), wants = [].concat(want);
+  let c = [];
+  if (control) { const e = fresh(); control(e); c = checkDocs(e, sources); }
+  check(name, p.length > 0 && p.some((x) => wants.every((w) => x.includes(w))) && c.length === 0, c.length ? `control (the same folder without the fault) is refused: ${JSON.stringify(c.slice(0, 2))}` : `want a problem naming ${JSON.stringify(wants)}, got ${JSON.stringify(p.slice(0, 3))}`);
+};
+
+// N: the two layouts
+accepts("N1 the new layout: the index without text and a search.json that matches", (d) => newLayout(d));
+accepts("N1 control: the old layout (every index section has text, no search.json) is the committed one", () => {});
+takes("N2 a mixed layout: search.json beside an index that still has text", (d) => { newLayout(d); edit(d, "index.json", (j) => { j.sources[0].sections[0].text = "x"; }); }, "index.json", newLayout);
+takes("N2 a mixed layout: one index section without text and no search.json", (d) => edit(d, "index.json", (j) => { delete j.sources[0].sections[0].text; }), "index.json", newLayout);
+takes("N2 a mixed layout: a whole source's sections without text and no search.json", (d) => edit(d, "index.json", (j) => { for (const x of j.sources[1].sections) delete x.text; }), "index.json", newLayout);
+takes("N2 a search.json beside an old index (every index section has text)", (d) => { newLayout(d); edit(d, "index.json", (j) => { j.sources.forEach((s, i) => s.sections.forEach((x) => { x.text = `t${i}`; })); }); }, "search.json", newLayout);
+takes("N3 search.json with a wrong id", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[0].sections[0].id = "not-the-id"; }); }, "search.json", newLayout);
+takes("N3 search.json with two sections in the other order", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[2].sections.reverse(); }); }, "search.json", newLayout);
+takes("N3 search.json with two sources in the other order", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources.reverse(); }); }, "search.json", newLayout);
+takes("N3 search.json without one source", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources.pop(); }); }, "search.json", newLayout);
+takes("N3 search.json with a section missing", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[2].sections.pop(); }); }, "search.json", newLayout);
+takes("N3 search.json with a section more", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[0].sections.push({ id: "extra", text: "x" }); }); }, "search.json", newLayout);
+takes("N3 search.json with a wrong slug", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[1].slug = "elsewhere"; }); }, "search.json", newLayout);
+takes("N3 search.json with a text that is not a string", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[0].sections[0].text = 5; }); }, "search.json", newLayout);
+takes("N3 search.json with an extra key in a section", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.sources[0].sections[0].title = "x"; }); }, "search.json", newLayout);
+takes("N3 search.json with an extra key at the top", (d) => { newLayout(d); edit(d, "search.json", (j) => { j.generated = "x"; }); }, "search.json", newLayout);
+takes("N3 search.json that is not JSON", (d) => { newLayout(d); writeFileSync(join(d, "search.json"), "{"); }, "search.json", newLayout);
+takes("N3 search.json that is a symlink", (d) => { newLayout(d); unlinkSync(join(d, "search.json")); symlinkSync("/etc/hostname", join(d, "search.json")); }, "search.json", newLayout);
+{
+  /* a source called search or index is refused: its page file would be the other file */
+  for (const slug of ["search", "index"]) {
+    const d = fresh(), list = [...JSON.parse(JSON.stringify(sources)), { slug, name: "X", c: "#112233", repo: "example/x", path: "x.md" }];
+    const p = checkDocs(d, list);
+    check(`N4 a source called ${slug} is refused`, p.length > 0 && p.some((x) => x.includes(`${slug}`)), JSON.stringify(p.slice(0, 3)));
+  }
+}
+
+// R: pictures tables
+const SHOWN = (d) => pictured(d); /* the usual valid one */
+accepts("R1 a page with a table, one WebP copy of a picture it shows", (d) => SHOWN(d));
+accepts("R1 the same in the new layout", (d) => { SHOWN(d); newLayout(d); });
+accepts("R1 an entry with no copies", (d) => pictured(d, { entry: { w: 640, h: 400, v: [] } }));
+accepts("R1 two copies, ascending", (d) => pictured(d, { entry: { w: 2880, h: 1800, v: [720, 1440] } }));
+accepts("R1 a copy as wide as the original", (d) => pictured(d, { entry: { w: 1000, h: 700, v: [1000] } }));
+accepts("R1 the limits: w 20000, h 1, a copy 1 wide", (d) => pictured(d, { entry: { w: 20000, h: 1, v: [1, 1440] } }));
+accepts("R1 an empty table", (d) => edit(d, PAGE, (j) => { j.pictures = {}; }));
+accepts("R1 a table for a picture another section of the page shows", (d) => { const n = pictured(d, { seed: 71 }); appendHtml(d, PAGE, tag(`${IMG}/${n}`), 2); });
+accepts("R1 a copy exactly as large as its original", (d) => pictured(d, { bytes: padded(png(72), 4096), seed: 72, copyBytes: padded(webp(72), 4096) }));
+accepts("R1 a JPEG original with a copy", (d) => {
+  const bytes = padded(jpg(73), 200), name = pic(d, bytes, "jpg");
+  edit(d, PAGE, (j) => { j.pictures = { [name]: { w: 1600, h: 900, v: [800] } }; });
+  writeFileSync(join(d, "img", copyName(name, 800)), padded(webp(73), 100));
+});
+
+const refusesTable = (name, mutate, want, control = null) => takes(name, (d) => mutate(d), want, control);
+{
+  const bad = (what, entry, copyBytes) => refusesTable(`R2 ${what}`, (d) => pictured(d, { entry, copyBytes: copyBytes ?? undefined }), "pictures");
+  bad("an entry with no v", { w: 2880, h: 1800 });
+  bad("an entry with no h", { w: 2880, v: [] });
+  bad("an entry with no w", { h: 1800, v: [] });
+  bad("an entry with an extra key", { w: 2880, h: 1800, v: [], x: 1 });
+  bad("w of 0", { w: 0, h: 1800, v: [] });
+  bad("w of 20001", { w: 20001, h: 1800, v: [] });
+  bad("h of 0", { w: 2880, h: 0, v: [] });
+  bad("h of 20001", { w: 2880, h: 20001, v: [] });
+  bad("w negative", { w: -1, h: 1800, v: [] });
+  bad("h a fraction", { w: 2880, h: 1800.5, v: [] });
+  bad("w a string", { w: "2880", h: 1800, v: [] });
+  bad("v not a list", { w: 2880, h: 1800, v: 1440 });
+  bad("a copy wider than 1440", { w: 2880, h: 1800, v: [1441] });
+  bad("a copy wider than its original", { w: 1000, h: 700, v: [1200] });
+  bad("a copy of width 0", { w: 2880, h: 1800, v: [0] });
+  bad("a copy of a fractional width", { w: 2880, h: 1800, v: [720.5] });
+  bad("an entry that is null", null);
+  bad("an entry that is a list", [2880, 1800, []]);
+}
+refusesTable("R2 a table that is a list", (d) => edit(d, PAGE, (j) => { j.pictures = []; }), "pictures");
+refusesTable("R2 a table that is a string", (d) => edit(d, PAGE, (j) => { j.pictures = "x"; }), "pictures");
+refusesTable("R2 a table that is null", (d) => edit(d, PAGE, (j) => { j.pictures = null; }), "pictures");
+refusesTable("R3 a table key that is not a picture's name", (d) => { pictured(d); edit(d, PAGE, (j) => { j.pictures["not-a-name.png"] = { w: 10, h: 10, v: [] }; }); }, "not-a-name.png");
+refusesTable("R3 a table key with upper-case hex", (d) => { pictured(d); edit(d, PAGE, (j) => { j.pictures["0123456789ABCDEF.png"] = { w: 10, h: 10, v: [] }; }); }, "0123456789ABCDEF.png");
+refusesTable("R3 a table key that is a copy's name", (d) => { const n = pictured(d); edit(d, PAGE, (j) => { j.pictures[copyName(n, 1440)] = { w: 10, h: 10, v: [] }; }); }, "-1440.webp", (d) => pictured(d));
+refusesTable("R3 a picture the page does not show (it is in img/ and another page shows it)", (d) => {
+  const n = pic(d, png(74), "png", { page: "security.json" });
+  edit(d, PAGE, (j) => { j.pictures = { [n]: { w: 640, h: 400, v: [] } }; });
+}, hash16(png(74)));
+refusesTable("R3 a picture no page shows", (d) => { edit(d, PAGE, (j) => { j.pictures = { "0123456789abcdef.png": { w: 640, h: 400, v: [] } }; }); }, "0123456789abcdef.png");
+refusesTable("R3 an index entry that carries pictures", (d) => { const n = pictured(d); edit(d, "index.json", (j) => { j.sources.find((s) => s.slug === PAGE.replace(/\.json$/, "")).pictures = { [n]: { w: 2880, h: 1800, v: [1440] } }; }); }, "index.json", (d) => pictured(d));
+refusesTable("R3 a table in the index itself", (d) => edit(d, "index.json", (j) => { j.pictures = {}; }), "index.json", (d) => pictured(d));
+
+// C: the copies
+const copyHash = (seed) => hash16(png(seed));
+refusesTable("C1 a named copy that is missing", (d) => pictured(d, { seed: 80, copyBytes: null }), copyName(`${copyHash(80)}.png`, 1440));
+refusesTable("C1 one of two named copies missing", (d) => { const n = pictured(d, { seed: 81, entry: { w: 2880, h: 1800, v: [720, 1440] } }); unlinkSync(join(d, "img", copyName(n, 720))); }, copyName(`${copyHash(81)}.png`, 720));
+refusesTable("C2 a copy that is a symlink to a real WebP", (d) => {
+  const n = pictured(d, { seed: 82, copyBytes: null }), real = join(tmp, `copy-${n}`); writeFileSync(real, webp(82));
+  symlinkSync(real, join(d, "img", copyName(n, 1440)));
+}, copyName(`${copyHash(82)}.png`, 1440));
+refusesTable("C2 a copy that is a folder", (d) => { const n = pictured(d, { seed: 83, copyBytes: null }); mkdirSync(join(d, "img", copyName(n, 1440))); }, copyName(`${copyHash(83)}.png`, 1440), (d) => pictured(d, { seed: 83 }));
+refusesTable("C3 a copy whose bytes are a PNG", (d) => pictured(d, { seed: 84, copyBytes: png(184) }), copyName(`${copyHash(84)}.png`, 1440), (d) => pictured(d, { seed: 84 }));
+refusesTable("C3 a copy whose bytes are text", (d) => pictured(d, { seed: 85, copyBytes: Buffer.from("not a picture") }), copyName(`${copyHash(85)}.png`, 1440), (d) => pictured(d, { seed: 85 }));
+refusesTable("C3 a copy that is empty", (d) => pictured(d, { seed: 86, copyBytes: Buffer.alloc(0) }), copyName(`${copyHash(86)}.png`, 1440), (d) => pictured(d, { seed: 86 }));
+refusesTable("C3 a RIFF that is not WebP", (d) => pictured(d, { seed: 87, copyBytes: Buffer.concat([Buffer.from("RIFF", "latin1"), Buffer.alloc(4), Buffer.from("WAVEfmt ", "latin1")]) }), copyName(`${copyHash(87)}.png`, 1440), (d) => pictured(d, { seed: 87 }));
+refusesTable("C4 a copy larger than its original", (d) => pictured(d, { seed: 88, copyBytes: padded(webp(88), png(88).length + 1) }), copyName(`${copyHash(88)}.png`, 1440));
+accepts("C4 control: a copy one byte smaller than its original", (d) => pictured(d, { seed: 89, copyBytes: padded(webp(89), png(89).length - 1) }));
+refusesTable("C5 a copy no table names (a table that lists no copies)", (d) => { const n = pictured(d, { seed: 90, entry: { w: 2880, h: 1800, v: [] } }); writeFileSync(join(d, "img", copyName(n, 1440)), webp(90)); }, copyName(`${copyHash(90)}.png`, 1440));
+refusesTable("C5 a copy no table names (a width the table does not list)", (d) => { const n = pictured(d, { seed: 91 }); writeFileSync(join(d, "img", copyName(n, 720)), webp(91)); }, copyName(`${copyHash(91)}.png`, 720));
+refusesTable("C5 a copy of a picture with no table at all", (d) => { const n = pic(d, png(92), "png"); writeFileSync(join(d, "img", copyName(n, 1440)), webp(92)); }, copyName(`${copyHash(92)}.png`, 1440));
+refusesTable("C5 a copy whose picture does not exist", (d) => { pictured(d, { seed: 93 }); writeFileSync(join(d, "img", "0123456789abcdef-1440.webp"), webp(93)); }, "0123456789abcdef-1440.webp");
+refusesTable("C6 a copy with a width that is not a number", (d) => { pictured(d, { seed: 94 }); writeFileSync(join(d, "img", `${copyHash(94)}-wide.webp`), webp(94)); }, "-wide.webp");
+refusesTable("C6 a copy with a capital in its name", (d) => { pictured(d, { seed: 95 }); writeFileSync(join(d, "img", `${copyHash(95).toUpperCase()}-1440.webp`), webp(95)); }, "-1440.webp");
+{
+  /* the cap: at most 3 MiB of copies in all (each original at most 1 MiB, each copy no larger than its original) */
+  const big = (d, k, base) => { bare(d); for (let i = 0; i < k; i++) { const seed = base + i, size = 800 * 1024; pictured(d, { bytes: padded(png(seed), size), seed, entry: { w: 2880, h: 1800, v: [1440] }, copyBytes: padded(webp(seed), size) }); } };
+  accepts("C7 control: copies summing to 2400 KiB (three of 800 KiB)", (d) => big(d, 3, 600));
+  refusesTable("C7 copies summing to 3200 KiB, over 3 MiB (four of 800 KiB)", (d) => big(d, 4, 600), "img");
+  void MAXCOPY;
+}
+
+// S: today's rule on srcset in a section stays
+refusesTable("S1 a section's img with a srcset (the table makes it, never the html)", (d) => { const n = pictured(d, { seed: 96 }); appendHtml(d, PAGE, `<p><img src="${IMG}/${n}" srcset="${IMG}/${copyName(n, 1440)} 1440w" alt=""></p>`, 2); }, "srcset");
+refusesTable("S1 a section's img with a srcset, in the old layout", (d) => { const n = pic(d, png(97), "png"); appendHtml(d, PAGE, `<p><img src="${IMG}/${n}" srcset="${IMG}/${n} 1x" alt=""></p>`, 2); }, "srcset");
+
 rmSync(tmp, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

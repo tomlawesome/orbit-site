@@ -36,21 +36,30 @@ const R = "https://github.com/tomlawesome/orbit";
    is never patched section by section). */
 const EN_DOCS = site("assets/docs/");
 const DOCS_DIR = LANG === "en" ? EN_DOCS : site(`assets/docs-i18n/${LANG}/`);
-const getJson = (url) => fetch(url).then((r) => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { status: r.status }); return r.json(); });
+/* with ms, a request that has no answer by then is given up (a slow body is let finish) */
+const getJson = (url, ms = 0) => {
+  const stop = new AbortController(), timer = ms ? setTimeout(() => stop.abort(), ms) : 0;
+  return fetch(url, { signal: stop.signal }).finally(() => clearTimeout(timer))
+    .then((r) => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { status: r.status }); return r.json(); });
+};
 /* the translation's file f, else (it answered 404) the English one: { data, english } */
-const docsFile = (f) => (DOCS_DIR === EN_DOCS ? getJson(EN_DOCS + f).then((data) => ({ data, english: false }))
-  : getJson(DOCS_DIR + f).then((data) => ({ data, english: false }), (e) => { if (e.status !== 404) throw e; return getJson(EN_DOCS + f).then((data) => ({ data, english: true })); }));
-/* the docs' diagrams: Mermaid's own release file (dist/mermaid.min.js of the npm package), kept on the site (#92:
-   nothing on the site loads from a third party). This path is the version's one pin: Renovate bumps it (renovate.json),
-   and the bump fails the diagram checks until the named file is added and the old one removed. The integrity beside it
-   is the file's sha384: the browser refuses a file that does not match it, and the lint checks it against the file, so
-   a changed file under the same name fails both. To add a version, check the tarball against the registry's integrity,
-   copy the file out (credits: README.md) and set the integrity to the last command's output:
+const docsFile = (f, ms = 0) => (DOCS_DIR === EN_DOCS ? getJson(EN_DOCS + f, ms).then((data) => ({ data, english: false }))
+  : getJson(DOCS_DIR + f, ms).then((data) => ({ data, english: false }), (e) => { if (e.status !== 404) throw e; return getJson(EN_DOCS + f, ms).then((data) => ({ data, english: true })); }));
+/* the docs' diagrams: Mermaid's split build (dist/mermaid.esm.min.mjs and dist/chunks/mermaid.esm.min/ of the npm
+   package, unchanged), kept on the site (#92: nothing on the site loads from a third party) and fetched with import()
+   only when a diagram is about to come into view (#201). This is the version's one pin: Renovate bumps the directory
+   (renovate.json), and the bump fails the lint and the diagram checks until that folder is added and the old one
+   removed. digest is the sha384 of the folder's file list, one line per file, "<sha256 hex> <path inside the folder>",
+   the lines sorted (LC_ALL=C); the lint checks it against the files, so any file altered, added or missing fails it
+   (import() has no integrity attribute). To add a version, check the tarball against the registry's integrity, copy the
+   files out (credits: README.md), and set digest to the last command's output:
    v=X.Y.Z; curl -sO https://registry.npmjs.org/mermaid/-/mermaid-$v.tgz
    [ "sha512-$(openssl dgst -sha512 -binary mermaid-$v.tgz | base64 -w0)" = "$(npm view mermaid@$v dist.integrity)" ]
-   tar -xzOf mermaid-$v.tgz package/dist/mermaid.min.js > assets/vendor/mermaid-$v.min.js
-   echo "sha384-$(openssl dgst -sha384 -binary assets/vendor/mermaid-$v.min.js | base64 -w0)" */
-const MERMAID = { src: "assets/vendor/mermaid-12.2.0.min.js", integrity: "sha384-8xUhuLNMjW/cI2Dacg3DR4WliYznvIg0LVG1stctThKD/YVrJFI9TNCFxft5NYgp" };
+   d=assets/vendor/mermaid-$v; mkdir -p $d/chunks/mermaid.esm.min
+   tar -xzOf mermaid-$v.tgz package/dist/mermaid.esm.min.mjs > $d/mermaid.esm.min.mjs
+   tar -xzf mermaid-$v.tgz -C $d/chunks/mermaid.esm.min --strip-components=4 --wildcards 'package/dist/chunks/mermaid.esm.min/*.mjs'
+   (cd $d && find . -type f | sed 's|^\./||' | while read -r p; do echo "$(sha256sum "$p" | cut -d' ' -f1) $p"; done | LC_ALL=C sort | openssl dgst -sha384 -binary | base64 -w0 | sed 's/^/sha384-/'; echo) */
+const MERMAID = { dir: "assets/vendor/mermaid-12.2.0/", entry: "mermaid.esm.min.mjs", digest: "sha384-xMFiR01owbb2mWJcYneBYPdxt40Qubf7oFyOnmI021ObhMDquufYvhTu4BGOEnRN" };
 /* start here: the sections worth a first click, when the import has them */
 const KEYS = ["#docs/overview/the-screens", "#docs/installing/install", "#docs/upgrades/back-up", "#docs/sign-in", "#docs/security/report-a-vulnerability-privately"];
 const SEED = 20260929;
@@ -133,6 +142,37 @@ const when = (iso) => { try { return new Date(iso).toLocaleDateString(LOCALE, { 
 
 const esc = (x) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const UPPED = (html) => (site("") ? html.replace(/(\ssrc=")assets\//g, `$1${site("assets/")}`) : html);
+/* A page's pictures (#201): its table gives each one's size and the widths of its smaller copies,
+   assets/docs/img/<16 hex>-<width>.webp. The table is what the import wrote, so its names and numbers are checked here
+   (tools/ci/docs-shape.mjs holds it to the same) before they go into markup. */
+const PICTURE = /^[0-9a-f]{16}\.(?:png|jpg|webp|gif)$/;
+const goodEntry = (e) => {
+  const side = (n) => Number.isInteger(n) && n >= 1 && n <= 20000;
+  return !!e && typeof e === "object" && Object.keys(e).sort().join() === "h,v,w" && side(e.w) && side(e.h)
+    && Array.isArray(e.v) && e.v.every((x, k) => side(x) && x <= 1440 && x <= e.w && (!k || x > e.v[k - 1]));
+};
+/* the reader's text column, as assets/site.css sets it (.pad.docs .reader, .readgrid): beside both margins, beside one,
+   and alone */
+const COLUMN = [["(min-width:1200px) ", "min(696px, 100vw - 592px)"], ["(min-width:900.02px) ", "min(720px, 100vw - 336px)"], ["", "100vw - 40px"]];
+/* a section's html with each picture of the table given its width and height, unless the tag has either, and its copies
+   as srcset; prefix is what the pictures' addresses already have before "assets/" */
+export function sized(html, pictures, prefix) {
+  if (!pictures || typeof pictures !== "object") return html;
+  return html.replace(/<img\b[^>]*>/g, (tag) => {
+    const at = new Map([...tag.matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], m[2] ?? ""]));
+    const src = at.get("src") ?? "", dir = `${prefix}assets/docs/img/`, name = src.startsWith(dir) ? src.slice(dir.length) : "";
+    const e = PICTURE.test(name) && Object.hasOwn(pictures, name) ? pictures[name] : null;
+    if (!goodEntry(e)) return tag;
+    let add = at.has("width") || at.has("height") ? "" : ` width="${e.w}" height="${e.h}"`;
+    if (e.v.length) {
+      /* as wide as the tag says, a share of the column or pixels, else as the original, and never past the column */
+      const [, n, pct] = /^(\d+)(%?)$/.exec(at.get("width") ?? "") ?? [null, e.w, ""];
+      const sizes = COLUMN.map(([query, col]) => query + (pct ? `calc((${col}) * ${Math.min(100, +n) / 100})` : `min(${n}px, ${col})`));
+      add += ` srcset="${e.v.map((w) => `${dir}${name.slice(0, 16)}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes.join(", ")}"`;
+    }
+    return `<img${add}${tag.slice(4)}`;
+  });
+}
 /* a catalogue's words as HTML: the words escaped, then each {name} filled with the markup given for it */
 const said = (key, parts = {}) => esc(tr(key)).replace(/\{(\w+)\}/g, (m, n) => (Object.hasOwn(parts, n) ? parts[n] : m));
 /* the text as HTML with each match of the query's words wrapped in <mark>: found in the raw text, every piece escaped,
@@ -196,6 +236,8 @@ export function createDocs(pad) {
   const score = (e, words) => { const t = norm(e.t), s = norm(e.s); return words.reduce((n, w) => n + (t.includes(w) ? 4 : s.includes(w) ? 2 : 1), 0); };
   /* what the import wrote: the sources, and every section as an entry */
   let DOCS = [], ENTRIES = [], GROUPS = {}, generated = "", loading = null;
+  /* the sections' text, when the index has none (#201): in search.json, not here yet (textless) and being fetched (asking) */
+  let textless = false, asking = null;
   let group = null, cursor = -1, mode = "", starOf = new Map(), geometry = null;
   const modeNow = () => (innerWidth < 700 ? "narrow" : innerWidth < 1100 ? "mid" : "wide");
   let recent = []; try { recent = JSON.parse(localStorage.getItem("orbit-site-read") || "[]"); } catch { /* fine */ }
@@ -218,14 +260,28 @@ export function createDocs(pad) {
         GROUPS[d.name] = { c: d.c, slug: d.slug };
         for (const s of d.sections) ENTRIES.push({ g: d.name, slug: d.slug, id: s.id, t: s.title, s: s.summary, k: `${s.text} ${s.subs.map((x) => x.title).join(" ")}`, href: hrefOf(d.slug, s.id), key: KEYS.includes(hrefOf(d.slug, s.id)) });
       }
+      textless = !DOCS.some((d) => d.sections.some((s) => s.text)); asking = null;
       keys.innerHTML = KEYS.map((h) => ENTRIES.find((e) => e.href === h)).filter(Boolean).map((e) => `<a class="key" href="${e.href}" style="--c:${GROUPS[e.g].c}">${esc(e.t)}</a>`).join("");
       if (stamp) stamp.textContent = generated ? tr("docs-stamp", { date: when(generated) }) : "";
       drawChart(); render();
+      if (document.activeElement === input || input.value) askText();
     }, 60, "docs").catch(drawFault), () => {
       /* a failed fetch is not remembered: the next look tries again */
       loading = null;
       results.innerHTML = `<section class="none"><h4>${said("docs-missing-title")}</h4><p>${said("docs-missing", { link: `<a href="${R}" target="_blank" rel="noopener">${said("docs-missing-link")}</a>` })}</p></section>`; });
     return loading;
+  }
+  /* search.json, fetched when the box is first used; until it is here the search covers titles, summaries and
+     sub-headings. A failed fetch, or one unanswered for 15 seconds, is not remembered: the
+     next focus or keystroke tries again */
+  function askText() {
+    if (!DOCS.length || !textless || asking) return;
+    asking = docsFile("search.json", 15000).then(({ data }) => {
+      const text = new Map(cleanSources(data && data.sources).flatMap((d) => d.sections.map((s) => [hrefOf(d.slug, s.id), s.text])));
+      for (const e of ENTRIES) e.k = `${text.get(e.href) ?? ""} ${e.k}`;
+      textless = false;
+      if (input.value.trim()) render();
+    }, () => { asking = null; }).catch(drawFault);
   }
 
   /* ── the chart ── */
@@ -235,7 +291,7 @@ export function createDocs(pad) {
     const W = wide ? 1600 : narrow ? 600 : 1000, H = wide ? 900 : narrow ? Math.max(640, 170 * Math.ceil(DOCS.length / 2)) : Math.max(420, 200 * Math.ceil(DOCS.length / 4));
     chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
     chart.classList.toggle("wide", wide);
-    const rnd = seededRng(SEED);
+    const rnd = seededRng(SEED), px = chart.getBoundingClientRect().width || innerWidth;   /* the chart's width on screen, for the labels */
     starOf = new Map();
     const fd = fieldData(W, H, seededRng(SEED + 7));
     geometry = { W, H, field: fd, cons: [] };
@@ -250,10 +306,20 @@ export function createDocs(pad) {
         starOf.set(e.href, `${gi}-${i}`);
         return `<g class="star${e.key ? " key" : ""}${recent.includes(e.href) ? " read" : ""}" data-star="${gi}-${i}" data-href="${e.href}" style="--i:${i};--sc:${tint};--tw:${(2.6 + rnd() * 3).toFixed(1)}s;--td:${(rnd() * 4).toFixed(1)}s" tabindex="0" role="link" aria-label="${esc(e.t)}"><circle class="hit" cx="${X}" cy="${Y}" r="14"/><circle class="aura" cx="${X}" cy="${Y}" r="${e.key ? 16 : 11}" fill="url(#aura)"/>${sp ? `<rect class="spk" x="${(x - sp).toFixed(1)}" y="${(y - 0.45).toFixed(1)}" width="${sp * 2}" height=".9" fill="url(#spkh)"/><rect class="spk" x="${(x - 0.45).toFixed(1)}" y="${(y - sp).toFixed(1)}" width=".9" height="${sp * 2}" fill="url(#spkv)"/>` : ""}<circle class="glow" cx="${X}" cy="${Y}" r="${e.key ? 8 : 6.5}"/><circle class="ring" cx="${X}" cy="${Y}" r="${e.key ? 7 : 6}"/><circle class="dot" cx="${X}" cy="${Y}" r="${e.key ? 3.6 : 2.6}"/></g>`;
       }).join("");
-      /* the name sits just under the constellation's lowest star */
-      const low = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]), nx = Math.max(70, Math.min(W - 70, low[0]));
+      /* the name sits just under the constellation's lowest star; wide, pushed out to end beyond the results column;
+         narrow, kept inside its own half of the chart with room between neighbours */
+      const low = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]);
+      let nx = Math.max(70, Math.min(W - 70, low[0])), anchor = "middle";
+      if (wide) {
+        const edge = W / 2 - (320 * W) / px - 16, left = low[0] < W / 2;
+        const w = (name.length + String(mine.length).length + 3) * (15 * 0.6 + 2.4) + 10;   /* its width, so it stays on the chart */
+        nx = left ? Math.max(w, Math.min(low[0], edge)) : Math.min(W - w, Math.max(low[0], W - edge)); anchor = left ? "end" : "start";
+      } else if (narrow) {
+        const half = ((name.length + String(mine.length).length + 3) * (17 * 0.6 + 1.4)) / 2, c = gi % 2, gap = (6 * W) / px;
+        nx = Math.max(c * W / 2 + gap + half, Math.min((c + 1) * W / 2 - gap - half, low[0]));
+      }
       html += `<g class="con" data-group="${esc(name)}" style="--c:${g.c};--g:${gi}">${nebula(gi, g.c, pts)}<g class="lines">${segs}</g><g class="stars">${stars}</g>
-        <g class="name" role="button" tabindex="0" aria-pressed="false" aria-label="Only ${esc(name)}"><line x1="${low[0].toFixed(1)}" y1="${(low[1] + 8).toFixed(1)}" x2="${nx.toFixed(1)}" y2="${(low[1] + 24).toFixed(1)}"/><text x="${nx.toFixed(1)}" y="${(low[1] + 38).toFixed(1)}" text-anchor="middle">${esc(name)}<tspan class="n"> · ${mine.length}</tspan></text></g></g>`;
+        <g class="name" role="button" tabindex="0" aria-pressed="false" aria-label="Only ${esc(name)}"><line x1="${low[0].toFixed(1)}" y1="${(low[1] + 8).toFixed(1)}" x2="${nx.toFixed(1)}" y2="${(low[1] + 24).toFixed(1)}"/><text x="${nx.toFixed(1)}" y="${(low[1] + 38).toFixed(1)}" text-anchor="${anchor}">${esc(name)}<tspan class="n"> · ${mine.length}</tspan></text></g></g>`;
       gi++;
     }
     html += `<line class="meteor" aria-hidden="true"/><g class="tip" aria-hidden="true"><line/><text/></g>`;
@@ -318,6 +384,8 @@ export function createDocs(pad) {
     cursor = -1;
     let list = ENTRIES.filter((e) => !group || e.g === group);
     if (words.length) list = list.filter((e) => matches(e, words)).sort((a, b) => score(b, words) - score(a, words));
+    /* nothing yet: the text is still to be searched, so nothing is said about it */
+    if (!list.length && textless) { results.innerHTML = ""; return; }
     if (!list.length) {
       const ask = `<a href="${R}/issues" target="_blank" rel="noopener">${said("docs-ask")}</a>`;
       results.innerHTML = `<section class="none"><h4>${said("docs-none-title")}</h4><p>${group ? said("docs-none-in", { group: esc(group), everywhere: `<button type="button" class="linkish" data-clear>${said("docs-look-everywhere")}</button>`, ask }) : said("docs-none", { ask })}</p></section>`;
@@ -349,7 +417,8 @@ export function createDocs(pad) {
     es[cursor].scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }
   keys.addEventListener("click", (e) => { const a = e.target.closest("a.key"); if (a) { e.preventDefault(); go(a.getAttribute("href")); } });
-  input.addEventListener("input", render);
+  input.addEventListener("input", () => { render(); askText(); });
+  input.addEventListener("focus", askText);
   input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); move(1); } if (e.key === "Escape") { input.value = ""; group = null; render(); } });
   document.addEventListener("keydown", (e) => {
     if (pad.hidden) return;
@@ -361,7 +430,7 @@ export function createDocs(pad) {
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
     else if (e.key === "Enter" && cursor >= 0 && !e.target.matches("input,button,a,[role=link]")) { entries()[cursor]?.click(); }
   });
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (DOCS.length && modeNow() !== mode) { drawChart(); render(); } }, 150); });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (DOCS.length && (modeNow() !== mode || mode === "wide")) { drawChart(); render(); } }, 150); });
   /* now and then a meteor crosses the chart — never when motion is reduced */
   let mt = 0;
   const meteor = () => {
@@ -375,7 +444,7 @@ export function createDocs(pad) {
 
   /* ── the reader: a source, set as a page ── */
   const pages = new Map();
-  let indexScroll = 0, tocWatch = null;
+  let indexScroll = 0, tocWatch = null, diagramWatch = null;
   /* a page as { data, english }; a failed fetch is not remembered */
   const fetchPage = (slug) => pages.get(slug) || docsFile(`${slug}.json`).then((d) => { pages.set(slug, d); return d; });
   /* the English page, for the stale check */
@@ -435,7 +504,7 @@ export function createDocs(pad) {
     $(".readhead .source", reader).innerHTML = said("docs-set-from", { source: `<a href="https://github.com/${esc(doc.repo)}/blob/main/${esc(doc.path)}" target="_blank" rel="noopener"><bdi>${esc(doc.repo)} · ${esc(doc.path)}</bdi></a>` }) + (generated ? ` · ${esc(tr("docs-imported", { date: when(generated) }))}` : "");
     $(".onpage", reader).hidden = doc.sections.filter((s) => s.id !== "top").length < 2;
     /* (a picture the import wrote is named from the site's root: from a language's folder it is one up, lang.js) */
-    $(".body", reader).innerHTML = doc.sections.map((s) => `<section class="sec" data-id="${esc(s.id)}">${UPPED(s.html)}</section>`).join("");
+    $(".body", reader).innerHTML = doc.sections.map((s) => `<section class="sec" data-id="${esc(s.id)}">${sized(UPPED(s.html), doc.pictures, site(""))}</section>`).join("");
     $(".readnav", reader).innerHTML = `${prev ? `<a class="prev" href="#docs/${prev.slug}" style="--c:${prev.c}"><b>${said("docs-before")}</b>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#docs/${next.slug}" style="--c:${next.c}"><b>${said("docs-next")}</b>${esc(next.title)}</a>` : "<span></span>"}`;
     if (indexScroll === 0 && reader.hidden) indexScroll = scroll.scrollTop;
     reader.hidden = false; index.hidden = true; pad.classList.add("reading");
@@ -452,7 +521,7 @@ export function createDocs(pad) {
   function close(push = true) {
     if (reader.hidden) return;
     reader.hidden = true; index.hidden = false; pad.classList.remove("reading");
-    tocWatch?.disconnect(); tocWatch = null;
+    tocWatch?.disconnect(); tocWatch = null; diagramWatch?.disconnect(); diagramWatch = null;
     scroll.scrollTop = indexScroll; indexScroll = 0;
     if (push) places.stack({}, "#docs");
   }
@@ -497,30 +566,31 @@ export function createDocs(pad) {
     reader.querySelectorAll(".sec").forEach((s) => tocWatch.observe(s));
   }
   /* a failed or blocked load is not remembered: the next diagram tries again (createScriptLoader). The library is
-     kept here once loaded and read from nowhere else: before it loads, window.mermaid can be a docs heading whose
-     id is "mermaid" (the browser names elements by id on window), which would stand in for it (#74) */
+     kept here once loaded and read from nowhere else (never window.mermaid: before it loads that can be a docs heading
+     whose id is "mermaid", #74). The docs are always dark */
   /** @type {any} */
   let lib = null;
-  const mermaid = createScriptLoader(() => new Promise((resolve, reject) => {
-    const s = document.createElement("script"); s.src = site(MERMAID.src); s.integrity = MERMAID.integrity; s.crossOrigin = "anonymous"; s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error("mermaid did not load")); }; document.head.appendChild(s);
-  }).then(() => {
-    const dark = document.documentElement.dataset.theme !== "day";
-    lib = window.mermaid;
-    lib.initialize({ startOnLoad: false, theme: "base", themeVariables: { darkMode: dark, background: "transparent", primaryColor: dark ? "#131c3a" : "#eef2fb", primaryTextColor: dark ? "#e9edf8" : "#0b1020", primaryBorderColor: dark ? "#3a4a7a" : "#9aa8c8", lineColor: dark ? "#8791b3" : "#5a6684", fontFamily: "Inter, system-ui, sans-serif", fontSize: "13px" } });
+  const mermaid = createScriptLoader(() => import(new URL(site(MERMAID.dir + MERMAID.entry), document.baseURI).href).then((m) => {
+    lib = m.default;   /* dagre: 12.2's default flowchart layout is elk, a 510 KB (gzipped) chunk the diagrams here do not need */
+    lib.initialize({ startOnLoad: false, layout: "dagre", theme: "base", themeVariables: { darkMode: true, background: "transparent", primaryColor: "#131c3a", primaryTextColor: "#e9edf8", primaryBorderColor: "#3a4a7a", lineColor: "#8791b3", fontFamily: "Inter, system-ui, sans-serif", fontSize: "13px" } });
   }));
-  /* diagrams in the source: drawn by mermaid, fetched only when a page has one */
+  /* diagrams in the source: the library is fetched when one is about to come into view (600 px short of the docs
+     scroller), once for all; the observer is dropped with the page, and a page left meanwhile draws nothing */
+  const asCode = (f, src) => { f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; };
+  async function drawDiagram(f) {
+    const src = f.querySelector("pre")?.textContent; if (!src || f.dataset.drawn) return;
+    f.dataset.drawn = "1";
+    try { await mermaid.get(); } catch { if (f.isConnected) asCode(f, src); return; }
+    if (!f.isConnected) return;
+    try { const { svg } = await lib.render(`mm${Math.random().toString(36).slice(2, 8)}`, src); if (!f.isConnected) return; f.insertAdjacentHTML("afterbegin", svg); f.querySelector("figcaption").remove(); }
+    catch { if (f.isConnected) asCode(f, src); }
+  }
   function drawDiagrams() {
+    diagramWatch?.disconnect(); diagramWatch = null;
     const figs = [...reader.querySelectorAll("figure[data-mermaid]")]; if (!figs.length) return;
-    const draw = async () => {
-      for (const f of figs) {
-        const src = f.querySelector("pre")?.textContent; if (!src || f.dataset.drawn) continue;
-        try { const { svg } = await lib.render(`mm${Math.random().toString(36).slice(2, 8)}`, src); f.insertAdjacentHTML("afterbegin", svg); f.querySelector("figcaption").remove(); }
-        catch { f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; }
-        f.dataset.drawn = "1";
-      }
-    };
-    if (lib) { draw(); return; }
-    mermaid.get().then(draw).catch(() => figs.forEach((f) => { const src = f.querySelector("pre")?.textContent || ""; f.innerHTML = `<pre class="code" data-lang="mermaid"><code>${esc(src)}</code></pre>`; }));
+    if (typeof IntersectionObserver !== "function") { figs.forEach(drawDiagram); return; }
+    diagramWatch = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { diagramWatch.unobserve(e.target); drawDiagram(e.target); } }, { root: scroll, rootMargin: "600px 0px" });
+    figs.forEach((f) => diagramWatch.observe(f));
   }
   /* any #docs link, wherever it is written on this landing, is read here */
   function go(hash, push = true) {
@@ -534,6 +604,12 @@ export function createDocs(pad) {
     const h = a.getAttribute("href") || "";
     if (h.startsWith("#docs")) { e.preventDefault(); go(h); }
   });
+  /* a smaller copy that fails to load: the original in its place, once (an error does not bubble, so it is caught on
+     its way down) */
+  reader.addEventListener("error", (e) => {
+    const img = /** @type {Element} */ (e.target);
+    if (img.matches?.("img[srcset]")) { img.removeAttribute("srcset"); img.removeAttribute("sizes"); }
+  }, true);
   $(".readhead .todocs", reader).addEventListener("click", () => close());
   /* back and forward within the docs; leaving them (no #docs) is main.js's */
   addEventListener("popstate", () => { if (!pad.hidden && location.hash.startsWith("#docs")) go(location.hash, false); });
@@ -586,22 +662,52 @@ export function createInfo(pad, world = null) {
     .map(([name, period, days, c, deg]) => {
       const g = el("g", {}, bodiesG);
       const halo = el("circle", { r: 11, fill: c, opacity: 0.18 }, g), dot = el("circle", { r: 4.6, fill: c }, g);
-      const text = el("text", {}, g); text.textContent = name;
-      return { name, period, days, c, a: (deg * Math.PI) / 180, rr: R(days), g, halo, dot, text, flash: 0 };
+      const text = el("text", { direction: "ltr" }, g); text.textContent = name;   /* ltr, so "start" and "end" are left and right in Arabic too */
+      return { name, period, days, c, a: (deg * Math.PI) / 180, rr: R(days), g, halo, dot, text, flash: 0, pref: 1, side: 1, w: 0 };
     });
   let day0 = new Date(2026, 9, 2).getTime(), elapsed = 0, last = 0, raf = 0;
+  /* where the window's edges are in the ring's own units, and how wide each label is (the wider of its two forms,
+     so a flash does not move it): measured once, and again after a resize or when the font arrives, never per frame */
+  let lo = -Infinity, hi = Infinity, stale = true;
+  const measure = () => {
+    const m = svg.getScreenCTM();
+    if (!m || !m.a) return;
+    const room = 4 / m.a;
+    lo = -m.e / m.a + room; hi = (document.documentElement.clientWidth - m.e) / m.a - room;
+    for (const b of ITEMS) {
+      b.text.textContent = `✓ ${b.name}`; const w = b.text.getComputedTextLength(); b.text.textContent = b.name; b.w = Math.max(w, b.text.getComputedTextLength());
+    }
+    stale = !ITEMS.every((b) => b.w > 0);
+  };
+  /* a still page has no next frame to set the labels again, so it does it here; while hidden, start() will */
+  const remeasure = () => { stale = true; if (reduced && !pad.hidden) place(); };
+  addEventListener("resize", remeasure);
+  document.fonts?.ready.then(remeasure);
   function orbit(now) {
     raf = requestAnimationFrame(orbit);
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
     if (!seen.has("orbit") || dt === 0) return;
     const step = dt * 30; elapsed += step;
-    today.textContent = new Date(day0 + elapsed * 864e5).toLocaleDateString(LOCALE ?? "en-GB", { day: "numeric", month: "short", year: "numeric" });
     for (const b of ITEMS) {
       b.days -= step; b.a += dt * 0.07;
       if (b.days <= 0) { b.days += b.period; b.flash = 1; }
       b.flash = Math.max(0, b.flash - dt * 0.9);
       b.rr += (R(b.days) - b.rr) * Math.min(1, dt * 3.2);
-      const x = 200 + Math.cos(b.a) * b.rr, y = 200 + Math.sin(b.a) * b.rr, out = x > 200 ? 1 : -1;
+    }
+    place();
+  }
+  /* the items and the date, set where they are now: each frame, and once for a still page */
+  function place() {
+    if (stale) measure();
+    today.textContent = new Date(day0 + elapsed * 864e5).toLocaleDateString(LOCALE ?? "en-GB", { day: "numeric", month: "short", year: "numeric" });
+    for (const b of ITEMS) {
+      const x = 200 + Math.cos(b.a) * b.rr, y = 200 + Math.sin(b.a) * b.rr;
+      /* the label goes outward from the centre; with no room there, on the item's other side. The outward side is kept
+         near the middle, and taken back only with 12 units to spare, so a label does not flicker between sides */
+      if (Math.abs(x - 200) > 6) b.pref = x > 200 ? 1 : -1;
+      const fits = (d, slack) => (d > 0 ? x + 12 + b.w + slack <= hi : x - 12 - b.w - slack >= lo);
+      b.side = fits(b.pref, b.side === b.pref ? 0 : 12) ? b.pref : -b.pref;
+      const out = b.side;
       b.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
       const near = 1 - Math.min(1, b.days / 60), col = b.flash > 0 ? "#4ade80" : b.c;
       b.dot.setAttribute("fill", col); b.halo.setAttribute("fill", col);
@@ -650,7 +756,7 @@ export function createInfo(pad, world = null) {
       scroll.scrollTop = 0; seen.clear();
       pad.style.setProperty("--worldA", "1"); worldOn = true; scroll.addEventListener("scroll", onScroll, { passive: true });
       scenes.forEach((c) => { c.classList.remove("in"); io.observe(c); });
-      if (reduced) { card.classList.add("done"); steps.forEach((x) => x.classList.add("on")); return; }
+      if (reduced) { place(); card.classList.add("done"); steps.forEach((x) => x.classList.add("on")); return; }
       last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(orbit);
       timers.forEach(clearTimeout); timers = []; live = true; relaying = false; itemLoop(); relayLoop();
     },

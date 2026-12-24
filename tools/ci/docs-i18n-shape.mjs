@@ -11,7 +11,9 @@
  *   map from a kept section's id to the runs it has been tried on, a whole number 0 to 3;
  *   an index entry's source is its page's;
  *   no img/ folder: every <img src> is one of the English folder's pictures (assets/docs/img/) or the mark; a page
- *   behind the English may still name a picture of the older English it was made from, reported, not failed.
+ *   behind the English may still name a picture of the older English it was made from, reported, not failed;
+ *   a page's pictures (#201), if the English page has them, are that page's unchanged (a page behind keeps those of the
+ *   English it was made from); the folder is in the old layout or the new one, search.json, whichever the English is in.
  *
  *   node tools/ci/docs-i18n-shape.mjs <dir> <sources.json> <english docs dir>   prints each problem, exits 1 if any
  *        [--same-english]   (publish_translations) every page made from exactly that English, not merely no later
@@ -34,7 +36,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkDocs } from "./docs-shape.mjs";
+import { checkDocs, COPY } from "./docs-shape.mjs";
 import { attemptProblems } from "../i18n/lib.mjs";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -93,6 +95,16 @@ export function checkTranslated(dir, sources, englishDir, { sameEnglish = false,
   if (!Array.isArray(sources)) return problems;
   /* --same-english compares each stamp with the English's: an English index.json that cannot be read is a problem here */
   if (sameEnglish && (typeof english !== "string" || !ISO.test(english))) problems.push(`${join(englishDir, "index.json")}: missing, not JSON or without a generated date: the translation's stamps cannot be compared with the English's`);
+  /* a page's table of pictures, as text, or undefined; the English pages' by file, whose copies are the English folder's */
+  const table = (p) => (isObj(p) && Object.hasOwn(p, "pictures") ? JSON.stringify(p.pictures) : undefined);
+  const englishTables = new Map(), named = new Set();
+  for (const s of sources) {
+    let p; try { p = JSON.parse(readFileSync(join(englishDir, `${s.slug}.json`), "utf8")); } catch { continue; /* checkDocs of the English names it */ }
+    englishTables.set(`${s.slug}.json`, table(p));
+    if (isObj(p) && isObj(p.pictures)) for (const [name, e] of Object.entries(p.pictures)) for (const w of Array.isArray(e?.v) ? e.v : []) named.add(`${name.slice(0, 16)}-${w}.webp`);
+  }
+  const shots = join(englishDir, "img");
+  for (const f of existsSync(shots) ? readdirSync(shots) : []) if (COPY.test(f) && !named.has(f)) problems.push(`${join(shots, f)}: no English page's pictures name it`);
   const later = (where, src) => {
     if (!isObj(src) || typeof english !== "string" || typeof src.generated !== "string" || !ISO.test(src.generated)) return;
     if (src.generated > english) problems.push(`${where}: source.generated ${src.generated} is later than the English's generated ${english}: no translation is made from English not yet committed (a wrong stamp or a bad resume)`);
@@ -103,6 +115,7 @@ export function checkTranslated(dir, sources, englishDir, { sameEnglish = false,
     const f = `${s.slug}.json`, p = existsSync(join(dir, f)) ? read(f) : null;
     if (!isObj(p) || !Array.isArray(p.sections)) continue;
     pages[s.slug] = p;
+    if (!behind.has(f) && table(p) !== englishTables.get(f)) problems.push(`${f}: pictures is not the English page's, unchanged`);
     if (!Object.hasOwn(p, "source")) continue; /* checkDocs named it */
     problems.push(...enProblems(f, p.sections));
     problems.push(...sourceProblems(f, p.source, p.sections.map((x) => isObj(x) ? x.id : null)));
@@ -150,7 +163,7 @@ export function lagProblems(root, now = lagNow()) {
   for (const lang of readdirSync(base).sort()) {
     if (!existsSync(join(base, lang)) || !/^[a-z]{2,3}(-[A-Z][a-z]{3})?$/.test(lang)) continue;
     for (const f of readdirSync(join(base, lang)).sort()) {
-      if (!f.endsWith(".json") || f === "index.json") continue;
+      if (!f.endsWith(".json") || f === "index.json" || f === "search.json") continue;
       let g;
       try { g = JSON.parse(readFileSync(join(base, lang, f), "utf8")).source.generated; } catch { continue; } /* the shape check names it */
       if (typeof g !== "string" || !ISO.test(g)) continue;
