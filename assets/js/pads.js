@@ -133,6 +133,37 @@ const when = (iso) => { try { return new Date(iso).toLocaleDateString(LOCALE, { 
 
 const esc = (x) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const UPPED = (html) => (site("") ? html.replace(/(\ssrc=")assets\//g, `$1${site("assets/")}`) : html);
+/* A page's pictures (#201): its table gives each one's size and the widths of its smaller copies,
+   assets/docs/img/<16 hex>-<width>.webp. The table is what the import wrote, so its names and numbers are checked here
+   (tools/ci/docs-shape.mjs holds it to the same) before they go into markup. */
+const PICTURE = /^[0-9a-f]{16}\.(?:png|jpg|webp|gif)$/;
+const goodEntry = (e) => {
+  const side = (n) => Number.isInteger(n) && n >= 1 && n <= 20000;
+  return !!e && typeof e === "object" && Object.keys(e).sort().join() === "h,v,w" && side(e.w) && side(e.h)
+    && Array.isArray(e.v) && e.v.every((x, k) => side(x) && x <= 1440 && x <= e.w && (!k || x > e.v[k - 1]));
+};
+/* the reader's text column, as assets/site.css sets it (.pad.docs .reader, .readgrid): beside both margins, beside one,
+   and alone */
+const COLUMN = [["(min-width:1200px) ", "min(696px, 100vw - 592px)"], ["(min-width:900.02px) ", "min(720px, 100vw - 336px)"], ["", "100vw - 40px"]];
+/* a section's html with each picture of the table given its width and height, unless the tag has either, and its copies
+   as srcset; prefix is what the pictures' addresses already have before "assets/" */
+export function sized(html, pictures, prefix) {
+  if (!pictures || typeof pictures !== "object") return html;
+  return html.replace(/<img\b[^>]*>/g, (tag) => {
+    const at = new Map([...tag.matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], m[2] ?? ""]));
+    const src = at.get("src") ?? "", dir = `${prefix}assets/docs/img/`, name = src.startsWith(dir) ? src.slice(dir.length) : "";
+    const e = PICTURE.test(name) && Object.hasOwn(pictures, name) ? pictures[name] : null;
+    if (!goodEntry(e)) return tag;
+    let add = at.has("width") || at.has("height") ? "" : ` width="${e.w}" height="${e.h}"`;
+    if (e.v.length) {
+      /* as wide as the tag says, a share of the column or pixels, else as the original, and never past the column */
+      const [, n, pct] = /^(\d+)(%?)$/.exec(at.get("width") ?? "") ?? [null, e.w, ""];
+      const sizes = COLUMN.map(([query, col]) => query + (pct ? `calc((${col}) * ${Math.min(100, +n) / 100})` : `min(${n}px, ${col})`));
+      add += ` srcset="${e.v.map((w) => `${dir}${name.slice(0, 16)}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes.join(", ")}"`;
+    }
+    return `<img${add}${tag.slice(4)}`;
+  });
+}
 /* a catalogue's words as HTML: the words escaped, then each {name} filled with the markup given for it */
 const said = (key, parts = {}) => esc(tr(key)).replace(/\{(\w+)\}/g, (m, n) => (Object.hasOwn(parts, n) ? parts[n] : m));
 /* the text as HTML with each match of the query's words wrapped in <mark>: found in the raw text, every piece escaped,
@@ -196,6 +227,8 @@ export function createDocs(pad) {
   const score = (e, words) => { const t = norm(e.t), s = norm(e.s); return words.reduce((n, w) => n + (t.includes(w) ? 4 : s.includes(w) ? 2 : 1), 0); };
   /* what the import wrote: the sources, and every section as an entry */
   let DOCS = [], ENTRIES = [], GROUPS = {}, generated = "", loading = null;
+  /* the sections' text, when the index has none (#201): in search.json, not here yet (textless) and being fetched (asking) */
+  let textless = false, asking = null;
   let group = null, cursor = -1, mode = "", starOf = new Map(), geometry = null;
   const modeNow = () => (innerWidth < 700 ? "narrow" : innerWidth < 1100 ? "mid" : "wide");
   let recent = []; try { recent = JSON.parse(localStorage.getItem("orbit-site-read") || "[]"); } catch { /* fine */ }
@@ -218,14 +251,27 @@ export function createDocs(pad) {
         GROUPS[d.name] = { c: d.c, slug: d.slug };
         for (const s of d.sections) ENTRIES.push({ g: d.name, slug: d.slug, id: s.id, t: s.title, s: s.summary, k: `${s.text} ${s.subs.map((x) => x.title).join(" ")}`, href: hrefOf(d.slug, s.id), key: KEYS.includes(hrefOf(d.slug, s.id)) });
       }
+      textless = !DOCS.some((d) => d.sections.some((s) => s.text)); asking = null;
       keys.innerHTML = KEYS.map((h) => ENTRIES.find((e) => e.href === h)).filter(Boolean).map((e) => `<a class="key" href="${e.href}" style="--c:${GROUPS[e.g].c}">${esc(e.t)}</a>`).join("");
       if (stamp) stamp.textContent = generated ? tr("docs-stamp", { date: when(generated) }) : "";
       drawChart(); render();
+      if (document.activeElement === input || input.value) askText();
     }, 60, "docs").catch(drawFault), () => {
       /* a failed fetch is not remembered: the next look tries again */
       loading = null;
       results.innerHTML = `<section class="none"><h4>${said("docs-missing-title")}</h4><p>${said("docs-missing", { link: `<a href="${R}" target="_blank" rel="noopener">${said("docs-missing-link")}</a>` })}</p></section>`; });
     return loading;
+  }
+  /* search.json, fetched when the box is first used; until it is here the search covers titles, summaries and
+     sub-headings. A failed fetch is not remembered: the next focus or keystroke tries again */
+  function askText() {
+    if (!DOCS.length || !textless || asking) return;
+    asking = docsFile("search.json").then(({ data }) => {
+      const text = new Map(cleanSources(data && data.sources).flatMap((d) => d.sections.map((s) => [hrefOf(d.slug, s.id), s.text])));
+      for (const e of ENTRIES) e.k = `${text.get(e.href) ?? ""} ${e.k}`;
+      textless = false;
+      if (input.value.trim()) render();
+    }, () => { asking = null; }).catch(drawFault);
   }
 
   /* ── the chart ── */
@@ -318,6 +364,8 @@ export function createDocs(pad) {
     cursor = -1;
     let list = ENTRIES.filter((e) => !group || e.g === group);
     if (words.length) list = list.filter((e) => matches(e, words)).sort((a, b) => score(b, words) - score(a, words));
+    /* nothing yet: the text is still to be searched, so nothing is said about it */
+    if (!list.length && textless) { results.innerHTML = ""; return; }
     if (!list.length) {
       const ask = `<a href="${R}/issues" target="_blank" rel="noopener">${said("docs-ask")}</a>`;
       results.innerHTML = `<section class="none"><h4>${said("docs-none-title")}</h4><p>${group ? said("docs-none-in", { group: esc(group), everywhere: `<button type="button" class="linkish" data-clear>${said("docs-look-everywhere")}</button>`, ask }) : said("docs-none", { ask })}</p></section>`;
@@ -349,7 +397,8 @@ export function createDocs(pad) {
     es[cursor].scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }
   keys.addEventListener("click", (e) => { const a = e.target.closest("a.key"); if (a) { e.preventDefault(); go(a.getAttribute("href")); } });
-  input.addEventListener("input", render);
+  input.addEventListener("input", () => { render(); askText(); });
+  input.addEventListener("focus", askText);
   input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); move(1); } if (e.key === "Escape") { input.value = ""; group = null; render(); } });
   document.addEventListener("keydown", (e) => {
     if (pad.hidden) return;
@@ -435,7 +484,7 @@ export function createDocs(pad) {
     $(".readhead .source", reader).innerHTML = said("docs-set-from", { source: `<a href="https://github.com/${esc(doc.repo)}/blob/main/${esc(doc.path)}" target="_blank" rel="noopener"><bdi>${esc(doc.repo)} · ${esc(doc.path)}</bdi></a>` }) + (generated ? ` · ${esc(tr("docs-imported", { date: when(generated) }))}` : "");
     $(".onpage", reader).hidden = doc.sections.filter((s) => s.id !== "top").length < 2;
     /* (a picture the import wrote is named from the site's root: from a language's folder it is one up, lang.js) */
-    $(".body", reader).innerHTML = doc.sections.map((s) => `<section class="sec" data-id="${esc(s.id)}">${UPPED(s.html)}</section>`).join("");
+    $(".body", reader).innerHTML = doc.sections.map((s) => `<section class="sec" data-id="${esc(s.id)}">${sized(UPPED(s.html), doc.pictures, site(""))}</section>`).join("");
     $(".readnav", reader).innerHTML = `${prev ? `<a class="prev" href="#docs/${prev.slug}" style="--c:${prev.c}"><b>${said("docs-before")}</b>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#docs/${next.slug}" style="--c:${next.c}"><b>${said("docs-next")}</b>${esc(next.title)}</a>` : "<span></span>"}`;
     if (indexScroll === 0 && reader.hidden) indexScroll = scroll.scrollTop;
     reader.hidden = false; index.hidden = true; pad.classList.add("reading");
@@ -534,6 +583,12 @@ export function createDocs(pad) {
     const h = a.getAttribute("href") || "";
     if (h.startsWith("#docs")) { e.preventDefault(); go(h); }
   });
+  /* a smaller copy that fails to load: the original in its place, once (an error does not bubble, so it is caught on
+     its way down) */
+  reader.addEventListener("error", (e) => {
+    const img = /** @type {Element} */ (e.target);
+    if (img.matches?.("img[srcset]")) { img.removeAttribute("srcset"); img.removeAttribute("sizes"); }
+  }, true);
   $(".readhead .todocs", reader).addEventListener("click", () => close());
   /* back and forward within the docs; leaving them (no #docs) is main.js's */
   addEventListener("popstate", () => { if (!pad.hidden && location.hash.startsWith("#docs")) go(location.hash, false); });
