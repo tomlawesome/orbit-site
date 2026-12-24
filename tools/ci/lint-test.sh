@@ -128,7 +128,7 @@ git -c user.name=t -c user.email=t@t commit -q -m "drop package.json"
 # section, which the docs-shape section refuses, so the case would test that.
 ppage=$(node -e '
   const fs = require("fs"), shows = (s) => s.html.includes("assets/docs/img/");
-  const pages = fs.readdirSync("assets/docs").filter((f) => f.endsWith(".json") && f !== "index.json").sort();
+  const pages = fs.readdirSync("assets/docs").filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json").sort();
   console.log(["readme.json", ...pages].find((f) => pages.includes(f) && !JSON.parse(fs.readFileSync("assets/docs/" + f, "utf8")).sections.every(shows)) ?? "");
 ')
 [ -n "$ppage" ] || { echo "FAIL every section of every docs page shows a picture: no section to poison"; exit 1; }

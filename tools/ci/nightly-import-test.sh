@@ -65,6 +65,8 @@ git -C "$root" archive HEAD | tar -x -C "$tmp"
 # English is 36 hours old. Every scenario sees only the translation state it makes (mklag, mktr.py), and a run that
 # sets no clock gets one pinned to its own English (run_push).
 rm -rf "$tmp/assets/docs-i18n"
+# and every scenario starts from the old layout, whichever is committed (#201); the new one's scenarios build it themselves
+node "$root/tools/ci/docs-old-layout.mjs" "$tmp/assets/docs"
 # a second, untouched copy: the publish script pins its host, and the copy under
 # test is given the test's (the pin itself is tried on the untouched one)
 mkdir "$aux/pristine"; git -C "$root" archive HEAD | tar -x -C "$aux/pristine"

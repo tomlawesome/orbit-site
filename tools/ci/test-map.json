@@ -88,6 +88,7 @@
       "tools/ci/nightly-publish.sh",
       "tools/ci/docs-shape.mjs",
       "tools/ci/docs-markup.mjs",
+      "tools/ci/docs-old-layout.mjs",
       "tools/ci/docs-i18n-shape.mjs",
       "tools/ci/translate.mjs",
       "tools/ci/nightly-translate.sh",
@@ -224,6 +225,13 @@
       "browsers": ["chromium"],
       "gates": ["chromium"],
       "seconds": { "chromium": 10 }
+    },
+    "docs-chart-sides": {
+      "file": "tools/ci/docs-chart-sides-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 60, "chromium": 40 }
     },
     "docs-light": {
       "file": "tools/ci/docs-light-test.mjs",

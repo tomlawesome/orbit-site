@@ -158,7 +158,7 @@ await T.attempt("T47", async () => {
    Refit these only from a new recorded run, never to match the estimator. */
 const PER_CHAR = { alphabetic: 1.0165, cjk: 1.7788 };
 const factor = (L) => (L.script === "cjk" ? PER_CHAR.cjk : PER_CHAR.alphabetic);
-const payloadChars = (root) => readdirSync(join(root, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json").reduce((n, f) => {
+const payloadChars = (root) => readdirSync(join(root, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json").reduce((n, f) => {
   const page = JSON.parse(readFileSync(join(root, "assets/docs", f), "utf8"));
   return n + page.sections.reduce((m, sec) => m + JSON.stringify({ slug: page.slug, id: sec.id, title: sec.title, html: sec.html, subs: sec.subs }).length, 0);
 }, 0);
@@ -173,7 +173,7 @@ async function dryRun({ grow = 0, more = {}, only = null, langs: pick = null } =
     cpSync(join(REPO, "assets/i18n/en.json"), join(dir, "assets/i18n/en.json"));
     cpSync(join(REPO, "tools/i18n"), join(dir, "tools/i18n"), { recursive: true, filter: (f) => !/[\\/]state([\\/]|$)/.test(f) });
     cpSync(join(REPO, "tools/docs-sources.json"), join(dir, "tools/docs-sources.json"));
-    if (grow) for (const f of readdirSync(join(dir, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json")) {
+    if (grow) for (const f of readdirSync(join(dir, "assets/docs")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "search.json")) {
       const file = join(dir, "assets/docs", f), page = JSON.parse(readFileSync(file, "utf8"));
       for (const sec of page.sections) {
         const want = Math.ceil(sec.html.length * grow), pad = "<p>A little more to read about the same thing, in plain words.</p>\n";

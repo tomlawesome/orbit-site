@@ -136,9 +136,9 @@ Default pack: after dark. Links are relative; the `og:image` tags and the
   against its published integrity. Its files carry other projects' code under their own terms: mostly MIT and
   ISC (d3, cytoscape, KaTeX, lodash, dagre and others), BSD-3-Clause (parts of d3, d3-sankey), Apache-2.0
   (chevrotain), DOMPurify (Apache-2.0 or MPL-2.0), robust-predicates (Unlicense) and elkjs (Eclipse Public License
-  2.0; its source: https://github.com/kieler/elkjs and the Eclipse ELK project). Pinned by its path in
-  `assets/js/pads.js` alone, with its sha384 beside it; Renovate watches it (`renovate.json`), and a bump also sets the
-  integrity beside the path.
+  2.0; its source: https://github.com/kieler/elkjs and the Eclipse ELK project). Pinned in
+  `assets/js/pads.js` alone, as `MERMAID = { dir, entry, digest }`; Renovate watches it (`renovate.json`), and the lint
+  holds the folder to that digest and prints the right one, so a bump also sets the digest.
 - `marked` (MIT), `sharp` (Apache-2.0; the docs import's smaller pictures, the glow tool and its test), `js-yaml`
   (MIT; the lint reads `.gitlab-ci.yml` with it), `typescript` (Apache-2.0; the lint's door
   type check only, #30), `harfbuzzjs` (MIT) and `wawoff2` (MIT; `tools/fonts.mjs` only, by hand, #92) and
