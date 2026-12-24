@@ -2231,31 +2231,66 @@ site_ok "a local fetch in a site script" assets/js/sky.js 'export const IN2 = ()
 site_ok "a link to another site made by a site script" assets/js/sky.js 'export const IN3 = () => { const a = document.createElement("a"); a.href = "https://example.invalid/credit"; return a; };'
 site_ok "the SVG namespace in a site script" assets/js/sky.js 'export const IN4 = "http://www.w3.org/2000/svg";'
 
-# Cases (v1)-(v2), #99 (the vendored diagram script is pinned by its digest): assets/js/pads.js names the vendored
-# mermaid file with an integrity key, and section "loads" must refuse a vendored file that no longer matches it (v1) and a
-# pin that has lost its integrity key (v2). Both exit 1 naming assets/js/pads.js and the word integrity.
-vendor_case() {
+# Cases (m0)-(m7), #201 part 1 (the vendored Mermaid is its split build, pinned by one digest): the files under the pinned
+# directory (assets/vendor/mermaid-12.2.0/: the entry and its chunks) must match the digest in assets/js/pads.js, and there is no
+# other Mermaid file in assets/vendor/. Section "loads" refuses a vendored file that is altered (m1, m2), added (m3, m4, m7) or
+# missing (m5, m6), exit 1 naming assets/vendor or assets/js/pads.js; the tree as committed passes it (m0).
+# (m0) also holds the layout the other cases plant their fault in: the directory holds the entry and at least one chunk, and
+# the single-file bundle is gone. Without it the cases cannot be judged, and say so.
+mdir=assets/vendor/mermaid-12.2.0
+mentry=$mdir/mermaid.esm.min.mjs
+mchunk=$(ls "$mdir"/chunks/mermaid.esm.min/*.mjs 2>/dev/null | sort | head -n 1 || true)
+mpresent=1
+if [ -f "$mentry" ] && [ -n "$mchunk" ] && [ ! -e assets/vendor/mermaid-12.2.0.min.js ]; then
+  lint_to_out loads
+  if [ "$rc" -eq 0 ]; then
+    echo "ok   (m0) the committed split Mermaid passes section loads"
+  else
+    echo "FAIL (m0) the committed split Mermaid passes section loads (exit $rc, want 0)"
+    sed 's/^/     /' "$out"
+    failed=1
+  fi
+else
+  echo "FAIL (m0) the vendored Mermaid is the split build (want $mentry, a chunk under $mdir/chunks/mermaid.esm.min/ and no assets/vendor/mermaid-12.2.0.min.js)"
+  failed=1
+  mpresent=0
+fi
+# mermaid_case LABEL: the fault is already in the work tree; commit it, run section loads, expect exit 1 naming the vendor
+# folder or pads.js, and take the commit back
+mermaid_case() {
+  if [ "$mpresent" -eq 0 ]; then
+    echo "FAIL $1 fails (cannot be judged: the split Mermaid build is not vendored, see (m0))"
+    failed=1
+    git checkout -q -- . 2>/dev/null || true
+    git clean -qfd -- assets/vendor
+    return
+  fi
   commit_all "$1"
   lint_to_out loads
-  if [ "$rc" -eq 1 ] && grep -q 'assets/js/pads\.js.*integrity\|integrity.*assets/js/pads\.js' "$out"; then
+  if [ "$rc" -eq 1 ] && grep -q 'assets/vendor\|assets/js/pads\.js' "$out"; then
     echo "ok   $1 fails"
   else
-    echo "FAIL $1 fails (exit $rc, want 1 naming assets/js/pads.js and integrity)"
+    echo "FAIL $1 fails (exit $rc, want 1 naming assets/vendor or assets/js/pads.js)"
     sed 's/^/     /' "$out"
     failed=1
   fi
   git reset -q --hard HEAD~1
 }
-node -e 'const fs=require("fs");const f=process.argv[1];const b=fs.readFileSync(f);b[b.length>>1]^=1;fs.writeFileSync(f,b)' assets/vendor/mermaid-12.2.0.min.js
-vendor_case "one changed byte in the vendored mermaid file"
-sed -i '/const MERMAID = /s/, integrity: "[^"]*"//' assets/js/pads.js
-if grep 'const MERMAID = ' assets/js/pads.js | grep -q integrity; then
-  echo "FAIL the mermaid pin without an integrity key (the planted change did not remove integrity)"
-  failed=1
-  git checkout -q -- assets/js/pads.js
-else
-  vendor_case "the mermaid pin without an integrity key"
-fi
+flip_byte() { node -e 'const fs=require("fs");const f=process.argv[1];const b=fs.readFileSync(f);b[b.length>>1]^=1;fs.writeFileSync(f,b)' "$1"; }
+if [ "$mpresent" -eq 1 ]; then flip_byte "$mentry"; fi
+mermaid_case "(m1) one changed byte in the vendored Mermaid entry"
+if [ "$mpresent" -eq 1 ]; then flip_byte "$mchunk"; fi
+mermaid_case "(m2) one changed byte in a vendored Mermaid chunk"
+if [ "$mpresent" -eq 1 ]; then echo 'export {};' > "$mdir/chunks/mermaid.esm.min/added-201.mjs"; fi
+mermaid_case "(m3) a file added inside the vendored Mermaid folder"
+if [ "$mpresent" -eq 1 ]; then mkdir -p assets/vendor/mermaid-0.0.1; cp "$mentry" assets/vendor/mermaid-0.0.1/mermaid.esm.min.mjs; fi
+mermaid_case "(m4) a second Mermaid build beside the pinned one"
+if [ "$mpresent" -eq 1 ]; then git rm -q "$mchunk"; fi
+mermaid_case "(m5) a vendored Mermaid chunk missing"
+if [ "$mpresent" -eq 1 ]; then git rm -q "$mentry"; fi
+mermaid_case "(m6) the vendored Mermaid entry missing"
+if [ "$mpresent" -eq 1 ]; then cp "$mentry" assets/vendor/mermaid-12.2.0.min.js; fi
+mermaid_case "(m7) the single-file Mermaid bundle back beside the split build"
 
 # Case (v3), #102: .gitleaksignore names the Mermaid bundle by path, so a bump that leaves it on the old version
 # fails section "loads", naming .gitleaksignore.

@@ -183,6 +183,13 @@
       "gates": ["firefox"],
       "seconds": { "firefox": 85, "chromium": 118 }
     },
+    "docs-diagram": {
+      "file": "tools/ci/docs-diagram-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 60, "chromium": 50 }
+    },
     "freeze": {
       "file": "tools/ci/freeze.mjs",
       "groups": ["page", "worlds", "harness"],
