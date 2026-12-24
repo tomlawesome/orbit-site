@@ -225,6 +225,13 @@
       "gates": ["chromium"],
       "seconds": { "chromium": 10 }
     },
+    "docs-chart-sides": {
+      "file": "tools/ci/docs-chart-sides-test.mjs",
+      "groups": ["page", "docs"],
+      "browsers": ["firefox", "chromium"],
+      "gates": ["firefox", "chromium"],
+      "seconds": { "firefox": 60, "chromium": 40 }
+    },
     "docs-light": {
       "file": "tools/ci/docs-light-test.mjs",
       "groups": ["page", "docs"],
