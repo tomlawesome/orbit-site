@@ -36,10 +36,15 @@ const R = "https://github.com/tomlawesome/orbit";
    is never patched section by section). */
 const EN_DOCS = site("assets/docs/");
 const DOCS_DIR = LANG === "en" ? EN_DOCS : site(`assets/docs-i18n/${LANG}/`);
-const getJson = (url) => fetch(url).then((r) => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { status: r.status }); return r.json(); });
+/* with ms, a request that has no answer by then is given up (a slow body is let finish) */
+const getJson = (url, ms = 0) => {
+  const stop = new AbortController(), timer = ms ? setTimeout(() => stop.abort(), ms) : 0;
+  return fetch(url, { signal: stop.signal }).finally(() => clearTimeout(timer))
+    .then((r) => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { status: r.status }); return r.json(); });
+};
 /* the translation's file f, else (it answered 404) the English one: { data, english } */
-const docsFile = (f) => (DOCS_DIR === EN_DOCS ? getJson(EN_DOCS + f).then((data) => ({ data, english: false }))
-  : getJson(DOCS_DIR + f).then((data) => ({ data, english: false }), (e) => { if (e.status !== 404) throw e; return getJson(EN_DOCS + f).then((data) => ({ data, english: true })); }));
+const docsFile = (f, ms = 0) => (DOCS_DIR === EN_DOCS ? getJson(EN_DOCS + f, ms).then((data) => ({ data, english: false }))
+  : getJson(DOCS_DIR + f, ms).then((data) => ({ data, english: false }), (e) => { if (e.status !== 404) throw e; return getJson(EN_DOCS + f, ms).then((data) => ({ data, english: true })); }));
 /* the docs' diagrams: Mermaid's own release file (dist/mermaid.min.js of the npm package), kept on the site (#92:
    nothing on the site loads from a third party). This path is the version's one pin: Renovate bumps it (renovate.json),
    and the bump fails the diagram checks until the named file is added and the old one removed. The integrity beside it
@@ -263,10 +268,11 @@ export function createDocs(pad) {
     return loading;
   }
   /* search.json, fetched when the box is first used; until it is here the search covers titles, summaries and
-     sub-headings. A failed fetch is not remembered: the next focus or keystroke tries again */
+     sub-headings. A failed fetch, or one unanswered for 15 seconds, is not remembered: the
+     next focus or keystroke tries again */
   function askText() {
     if (!DOCS.length || !textless || asking) return;
-    asking = docsFile("search.json").then(({ data }) => {
+    asking = docsFile("search.json", 15000).then(({ data }) => {
       const text = new Map(cleanSources(data && data.sources).flatMap((d) => d.sections.map((s) => [hrefOf(d.slug, s.id), s.text])));
       for (const e of ENTRIES) e.k = `${text.get(e.href) ?? ""} ${e.k}`;
       textless = false;
