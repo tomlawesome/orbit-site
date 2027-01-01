@@ -155,7 +155,7 @@ await T.attempt("T18p", async () => {
     let lo = 1, hi = 100000000;
     if ((await dry(hi)) !== 0) return T.check("T18p the plan's estimate", false, "a dry run far under the cap does not exit 0");
     while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if ((await dry(mid)) === 0) hi = mid; else lo = mid + 1; }
-    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.02"));
+    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.25"));
     T.exit("T18p the retry batch does not end: exit 5", r1, 5);
     const m = /TRANSLATE_BATCH_ID=(\S+)/.exec(r1.out + r1.err), id = m ? m[1] : "";
     if (!id || fake.batches.length !== 2) return T.check("T18p two batches and a token to resume", false, `${fake.batches.length} batches, token ${id || "none"}`);

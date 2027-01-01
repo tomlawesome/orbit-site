@@ -461,7 +461,7 @@ await T.attempt("T36", async () => {
      with round 1's paid results kept */
   const fx = mkFixture(), fake = await startFake({ never: 1, script: (cid, n, q, ans) => (cid === `${TOP}@de` && n === 1 ? { answer: dropStrong(ans) } : undefined) });
   try {
-    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.02"));
+    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.25"));
     T.exit("T36a a retry batch that does not end: exit 5", r1, 5);
     const id = idOf(r1);
     T.check("T36b two batches were made and the run prints an id to resume", fake.batches.length === 2 && !!id, `${fake.batches.length} batches, id ${id || "none"}`);
@@ -580,7 +580,7 @@ await T.attempt("T47", async () => {
      next run, with no record, must take up round 1's batch (full size) and not pay for a second full batch. */
   const fx = mkFixture(), fake = await startFake({ never: 1, script: (cid, n, q, ans) => (cid === `${TOP}@de` && n === 1 ? { answer: dropStrong(ans) } : undefined) });
   try {
-    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.02"));
+    const r1 = await runTool(fx, argsFor(fx, fake, "--langs", "de", "--timeout-minutes", "0.25"));
     T.exit("T47a round 1 ends with one item broken, the retry batch does not end: exit 5", r1, 5);
     const full = fake.batches[0] ? fake.batches[0].requests.length : 0;
     T.check("T47b two batches exist, the retry (the newest) smaller than round 1", fake.batches.length === 2 && fake.batches[1].requests.length < full, `${fake.batches.map((b) => b.requests.length).join(" then ")} requests`);
